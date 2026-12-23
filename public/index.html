@@ -441,7 +441,11 @@
   border-radius: 8px; padding: 5px 8px; font-size: 13px; cursor: pointer;
 }
 
+  
+html.mc-locked .app { visibility: hidden !important; }
+html.mc-locked #mcPinOverlay { display: flex !important; }
   </style>
+  <script>if(localStorage.getItem("mc_pin"))document.documentElement.classList.add("mc-locked");</script>
 </head>
 <body>
   <div class="app">
@@ -1211,7 +1215,7 @@
         if (pinInput) pinInput.oninput = () => {
           if (pinInput.value.length === 4) {
             if (pinInput.value === getPin()) {
-              pinOverlay.classList.remove("show");
+              document.documentElement.classList.remove("mc-locked"); pinOverlay.classList.remove("show");
               pinInput.value = ""; pinErr.textContent = "";
             } else {
               pinErr.textContent = "Hatali PIN";
