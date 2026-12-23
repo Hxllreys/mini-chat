@@ -1,0 +1,12 @@
+{
+  "name": "mini-chat",
+  "version": "1.0.0",
+  "description": "Zayif internet icin ultra hafif, cevrimdisi kuyruklu tek oda sohbet uygulamasi",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}

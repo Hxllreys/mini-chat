@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#111b21" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <title>Mini Chat</title>
+  <style>
+    :root {
+      --bg: #0b141a;
+      --surface: #111b21;
+      --surface-2: #202c33;
+      --mine: #005c4b;
+      --theirs: #202c33;
+      --accent: #00a884;
+      --text: #e9edef;
+      --muted: #8696a0;
+      --border: #222d34;
+      --ok: #00a884;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--bg);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+    }
+
+    @media (max-width: 760px) {
+      .app { border: none; }
+    }
+
+    /* Ust Bar */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      padding-top: max(10px, env(safe-area-inset-top));
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--warn);
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+    .status-dot.ok { background: var(--ok); }
+    .status-dot.warn { background: var(--warn); }
+    .status-dot.err { background: var(--err); }
+
+    .title-wrap {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .title {
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+
+    .status-text {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      width: 30px;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .icon-btn:active { opacity: 0.75; }
+
+    .nick-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      cursor: pointer;
+      max-width: 120px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 0;
+    }
+    .nick-btn:active { opacity: 0.75; }
+
+    /* Mesaj Alani */
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      scroll-behavior: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+      padding: 20px;
+    }
+
+    .date-sep {
+      align-self: center;
+      background: #182229;
+      color: var(--muted);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      margin: 10px 0 6px;
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 82%;
+    }
+    .msg-row.mine {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+    .msg-row.theirs {
+      align-self: flex-start;
+      align-items: flex-start;
+    }
+    .msg-row.new-group {
+      margin-top: 6px;
+    }
+
+    .bubble {
+      position: relative;
+      padding: 7px 10px 6px;
+      border-radius: 10px;
+      font-size: 15px;
+      line-height: 1.38;
+      word-wrap: break-word;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      min-width: 64px;
+    }
+
+    .msg-row.mine .bubble {
+      background: var(--mine);
+      border-top-right-radius: 2px;
+    }
+
+    .msg-row.theirs .bubble {
+      background: var(--theirs);
+      border-top-left-radius: 2px;
+    }
+
+    .msg-row.pending .bubble {
+      opacity: 0.82;
+    }
+
+    .sender-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: #53bdeb;
+      margin-bottom: 2px;
+    }
+
+    .msg-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      margin-top: 3px;
+      font-size: 11px;
+      color: rgba(233, 237, 239, 0.62);
+      user-select: none;
+    }
+
+    .tick {
+      font-size: 12px;
+      line-height: 1;
+    }
+    .tick.sent { color: #53bdeb; }
+    .tick.pending { color: var(--warn); }
+
+    /* Yeni Mesaj Bildirim Butonu */
+    .scroll-btn {
+      position: fixed;
+      right: 18px;
+      bottom: 76px;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 13px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      display: none;
+      z-index: 10;
+    }
+    .scroll-btn.show { display: block; }
+
+    /* Alt Giris Alani */
+    .composer {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      padding: 8px 10px;
+      padding-bottom: max(8px, env(safe-area-inset-bottom));
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .input-box {
+      flex: 1;
+      background: var(--surface-2);
+      color: var(--text);
+      border: none;
+      border-radius: 20px;
+      padding: 10px 14px;
+      font-size: 16px; /* iOS otomatik yakinlastirmayi engeller */
+      font-family: inherit;
+      line-height: 1.35;
+      max-height: 120px;
+      resize: none;
+      outline: none;
+    }
+    .input-box::placeholder { color: var(--muted); }
+
+    .send-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent);
+      color: #0b141a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.1s, opacity 0.15s;
+    }
+    .send-btn:active { transform: scale(0.94); }
+    .send-btn svg { width: 20px; height: 20px; fill: currentColor; }
+
+    /* Takma Ad Modali */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 340px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+
+    .modal h2 {
+      font-size: 18px;
+      margin-bottom: 6px;
+    }
+
+    .modal p {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .modal input {
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 16px;
+      outline: none;
+      margin-bottom: 12px;
+    }
+    .modal input:focus { border-color: var(--accent); }
+
+    .modal button {
+      width: 100%;
+      background: var(--accent);
+      color: #0b141a;
+      border: none;
+      border-radius: 10px;
+      padding: 11px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .modal button.secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .modal-status {
+      font-size: 12px;
+      min-height: 16px;
+      margin: -6px 0 10px;
+      color: var(--muted);
+    }
+    .modal-status.ok { color: var(--ok); }
+    .modal-status.err { color: var(--err); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="header-left">
+        <span id="statusDot" class="status-dot warn" aria-hidden="true"></span>
+        <div class="title-wrap">
+          <div class="title">Ortak Sohbet</div>
+          <div id="statusText" class="status-text">Baglaniyor...</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="serverBtn" class="icon-btn" type="button" title="Sunucu adresini degistir" aria-label="Sunucu adresi">⚙️</button>
+        <button id="nickBtn" class="nick-btn" type="button" title="Takma adi degistir">Ad sec</button>
+      </div>
+    </header>
+
+    <main id="messages" class="messages" aria-live="polite">
+      <div id="emptyState" class="empty-state">Henuz mesaj yok. Ilk mesaji sen yaz.</div>
+    </main>
+
+    <button id="scrollBtn" class="scroll-btn" type="button">↓ Yeni mesaj</button>
+
+    <form id="composer" class="composer" autocomplete="off">
+      <textarea id="msgInput" class="input-box" rows="1" maxlength="2000" placeholder="Mesaj yaz..." enterkeyhint="send"></textarea>
+      <button class="send-btn" type="submit" aria-label="Gonder">
+        <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+      </button>
+    </form>
+  </div>
+
+  <!-- Ilk Acilis Takma Ad Ekrani -->
+  <div id="nickModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <form id="nickForm" class="modal">
+      <h2>Takma Adin</h2>
+      <p>Sadece bu cihazda saklanir. Sifre veya uyelik yok.</p>
+      <input id="nickInput" type="text" maxlength="32" placeholder="Ornek: Ali" required autocomplete="off" />
+      <button type="submit">Sohbete Gir</button>
+    </form>
+  </div>
+
+  <!-- Sunucu Adresi Ayar Ekrani (APK & Harici Sunucu Icin) -->
+  <div id="serverModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <form id="serverForm" class="modal">
+      <h2>Sunucu Adresi</h2>
+      <p>Cloudflare tunel linkini veya yerel IP adresini gir (orn: https://xxxx.trycloudflare.com veya http://192.168.1.5:3000).</p>
+      <input id="serverInput" type="text" inputmode="url" placeholder="https://xxxx.trycloudflare.com" autocomplete="off" autocapitalize="off" spellcheck="false" />
+      <div id="serverStatus" class="modal-status"></div>
+      <div class="modal-actions">
+        <button id="serverCancelBtn" class="secondary" type="button">Iptal</button>
+        <button type="submit">Kaydet</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Depolama Anahtarlari ---
+      const KEYS = {
+        NICK: 'mc_nick',
+        MESSAGES: 'mc_messages',
+        QUEUE: 'mc_queue',
+        LAST_ID: 'mc_last_id',
+        SERVER: 'mc_server'
+      };
+
+      const IS_FILE_PROTOCOL = window.location.protocol === 'file:';
+
+      function normalizeServerUrl(raw) {
+        let s = (raw || '').trim();
+        if (!s) return '';
+        if (!/^https?:\/\//i.test(s)) {
+          const isLocal = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(s);
+          s = (isLocal ? 'http://' : 'https://') + s;
+        }
+        return s.replace(/\/+$/, '');
+      }
+
+      // --- Zamanlama Sabitleri (Zayif Internet Optimizasyonu) ---
+      const REQUEST_TIMEOUT_MS = 6000;   // 1 dis Wi-Fi'de asili kalan istegi hizli kes
+      const POLL_ACTIVE_MS = 3000;       // Ekran acikken 3 saniyede bir
+      const POLL_HIDDEN_MS = 12000;      // Arka planda 12 saniyede bir
+      const QUEUE_RETRY_MS = 3500;       // Bekleyen mesajlari 3.5 sn'de bir tekrar dene
+      const MAX_CACHED_MESSAGES = 300;   // Cihaz hafizasinda tutulacak son mesaj sayisi
+
+      // --- Uygulama Durumu ---
+      let nickname = (localStorage.getItem(KEYS.NICK) || '').trim();
+      let serverUrl = normalizeServerUrl(localStorage.getItem(KEYS.SERVER) || '');
+      let messages = loadJson(KEYS.MESSAGES, []);
+      let pendingQueue = loadJson(KEYS.QUEUE, []);
+      let lastId = parseInt(localStorage.getItem(KEYS.LAST_ID) || '0', 10) || 0;
+
+      function hasServerTarget() {
+        return !IS_FILE_PROTOCOL || Boolean(serverUrl);
+      }
+
+      function apiUrl(endpoint) {
+        return (serverUrl || '') + endpoint;
+      }
+
+      // Eger local mesajlar varsa ama lastId yoksa duzelt
+      if (lastId === 0 && messages.length > 0) {
+        lastId = messages.reduce((max, m) => (m.id > max ? m.id : max), 0);
+      }
+
+      let isPolling = false;
+      let isFlushing = false;
+      let consecutiveErrors = 0;
+      let pollTimer = null;
+      let queueTimer = null;
+      let connectionState = navigator.onLine ? 'connecting' : 'offline';
+
+      // --- DOM Elemanlari ---
+      const elMessages = document.getElementById('messages');
+      const elEmpty = document.getElementById('emptyState');
+      const elStatusDot = document.getElementById('statusDot');
+      const elStatusText = document.getElementById('statusText');
+      const elNickBtn = document.getElementById('nickBtn');
+      const elComposer = document.getElementById('composer');
+      const elInput = document.getElementById('msgInput');
+      const elScrollBtn = document.getElementById('scrollBtn');
+      const elNickModal = document.getElementById('nickModal');
+      const elNickForm = document.getElementById('nickForm');
+      const elNickInput = document.getElementById('nickInput');
+      const elServerBtn = document.getElementById('serverBtn');
+      const elServerModal = document.getElementById('serverModal');
+      const elServerForm = document.getElementById('serverForm');
+      const elServerInput = document.getElementById('serverInput');
+      const elServerStatus = document.getElementById('serverStatus');
+      const elServerCancelBtn = document.getElementById('serverCancelBtn');
+
+      // --- Yardimcilar ---
+      function loadJson(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch {
+          return fallback;
+        }
+      }
+
+      function saveState() {
+        try {
+          if (messages.length > MAX_CACHED_MESSAGES) {
+            messages = messages.slice(-MAX_CACHED_MESSAGES);
+          }
+          localStorage.setItem(KEYS.MESSAGES, JSON.stringify(messages));
+          localStorage.setItem(KEYS.QUEUE, JSON.stringify(pendingQueue));
+          localStorage.setItem(KEYS.LAST_ID, String(lastId));
+        } catch {
+          // Depolama doluysa en eski mesajlari azaltip tekrar dene
+          try {
+            messages = messages.slice(-100);
+            localStorage.setItem(KEYS.MESSAGES, JSON.stringify(messages));
+            localStorage.setItem(KEYS.QUEUE, JSON.stringify(pendingQueue));
+          } catch {}
+        }
+      }
+
+      function generateCid() {
+        return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+      }
+
+      function fetchWithTimeout(url, options) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        const opts = Object.assign({}, options, { signal: controller.signal });
+        return fetch(url, opts).finally(() => clearTimeout(timer));
+      }
+
+      function formatTime(ts) {
+        const d = new Date(ts);
+        return d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function formatDateLabel(ts) {
+        const d = new Date(ts);
+        const now = new Date();
+        const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const startMsg = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        const diffDays = Math.round((startToday - startMsg) / 86400000);
+        if (diffDays === 0) return 'Bugun';
+        if (diffDays === 1) return 'Dun';
+        return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+      }
+
+      function isNearBottom() {
+        return elMessages.scrollHeight - elMessages.scrollTop - elMessages.clientHeight < 100;
+      }
+
+      function scrollToBottom() {
+        elMessages.scrollTop = elMessages.scrollHeight;
+        elScrollBtn.classList.remove('show');
+      }
+
+      // --- Baglanti Durum Gostergesi ---
+      function updateStatusUI() {
+        const qCount = pendingQueue.length;
+        elStatusDot.className = 'status-dot';
+
+        if (!hasServerTarget()) {
+          elStatusDot.classList.add('warn');
+          elStatusText.textContent = 'Sunucu adresi bekleniyor (⚙️)';
+          return;
+        }
+
+        if (!navigator.onLine || connectionState === 'offline') {
+          elStatusDot.classList.add('err');
+          elStatusText.textContent = qCount > 0
+            ? `Cevrimdisi · Kuyrukta ${qCount} mesaj`
+            : 'Cevrimdisi · Baglanti bekleniyor';
+        } else if (isFlushing && qCount > 0) {
+          elStatusDot.classList.add('warn');
+          elStatusText.textContent = `Gonderiliyor (${qCount})...`;
+        } else if (connectionState === 'online') {
+          elStatusDot.classList.add('ok');
+          elStatusText.textContent = qCount > 0
+            ? `Bagli · Kuyrukta ${qCount} mesaj`
+            : 'Bagli';
+        } else {
+          elStatusDot.classList.add('warn');
+          elStatusText.textContent = qCount > 0
+            ? `Baglaniyor... · Kuyrukta ${qCount}`
+            : 'Baglaniyor...';
+        }
+      }
+
+      // --- Mesajlari Ekrana Cizme ---
+      function renderMessages(forceScroll) {
+        const shouldScroll = forceScroll || isNearBottom();
+
+        // Onayli mesajlar + henuz gonderilmemis kuyruk mesajlarini birlestir
+        const confirmedCids = new Set();
+        for (const m of messages) {
+          if (m.cid) confirmedCids.add(m.cid);
+        }
+
+        const combined = [];
+        for (const m of messages) {
+          combined.push({ ...m, pending: false });
+        }
+        for (const q of pendingQueue) {
+          if (!confirmedCids.has(q.cid)) {
+            combined.push({ ...q, pending: true });
+          }
+        }
+
+        if (combined.length === 0) {
+          elMessages.innerHTML = '';
+          elMessages.appendChild(elEmpty);
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        let lastDate = '';
+        let lastSender = '';
+
+        for (const m of combined) {
+          const dateLabel = formatDateLabel(m.ts);
+          if (dateLabel !== lastDate) {
+            const sep = document.createElement('div');
+            sep.className = 'date-sep';
+            sep.textContent = dateLabel;
+            frag.appendChild(sep);
+            lastDate = dateLabel;
+            lastSender = '';
+          }
+
+          const isMine = m.sender === nickname;
+          const isNewGroup = m.sender !== lastSender;
+          lastSender = m.sender;
+
+          const row = document.createElement('div');
+          row.className = 'msg-row ' + (isMine ? 'mine' : 'theirs') +
+            (isNewGroup ? ' new-group' : '') +
+            (m.pending ? ' pending' : '');
+
+          const bubble = document.createElement('div');
+          bubble.className = 'bubble';
+
+          if (!isMine && isNewGroup) {
+            const nameEl = document.createElement('div');
+            nameEl.className = 'sender-name';
+            nameEl.textContent = m.sender;
+            bubble.appendChild(nameEl);
+          }
+
+          const textEl = document.createElement('div');
+          textEl.textContent = m.text;
+          bubble.appendChild(textEl);
+
+          const footer = document.createElement('div');
+          footer.className = 'msg-footer';
+
+          const timeEl = document.createElement('span');
+          timeEl.textContent = formatTime(m.ts);
+          footer.appendChild(timeEl);
+
+          if (isMine) {
+            const tick = document.createElement('span');
+            tick.className = 'tick ' + (m.pending ? 'pending' : 'sent');
+            tick.textContent = m.pending ? '⏳' : '✓';
+            tick.title = m.pending ? 'Bekliyor...' : 'Gonderildi';
+            footer.appendChild(tick);
+          }
+
+          bubble.appendChild(footer);
+          row.appendChild(bubble);
+          frag.appendChild(row);
+        }
+
+        elMessages.innerHTML = '';
+        elMessages.appendChild(frag);
+
+        if (shouldScroll) {
+          scrollToBottom();
+        } else {
+          elScrollBtn.classList.add('show');
+        }
+      }
+
+      // --- Mesaj Birlestirme (Cift Kayit Onleme) ---
+      function mergeConfirmedMessages(incoming) {
+        if (!Array.isArray(incoming) || incoming.length === 0) return false;
+
+        const byId = new Set(messages.map((m) => m.id));
+        const byCid = new Map();
+        for (let i = 0; i < messages.length; i++) {
+          if (messages[i].cid) byCid.set(messages[i].cid, i);
+        }
+
+        let changed = false;
+        for (const msg of incoming) {
+          if (typeof msg.id !== 'number') continue;
+          if (msg.id > lastId) lastId = msg.id;
+
+          // Kuyrukta ayni cid varsa temizle
+          if (msg.cid) {
+            const beforeLen = pendingQueue.length;
+            pendingQueue = pendingQueue.filter((q) => q.cid !== msg.cid);
+            if (pendingQueue.length !== beforeLen) changed = true;
+          }
+
+          if (byId.has(msg.id)) continue;
+
+          if (msg.cid && byCid.has(msg.cid)) {
+            messages[byCid.get(msg.cid)] = msg;
+          } else {
+            messages.push(msg);
+          }
+          byId.add(msg.id);
+          changed = true;
+        }
+
+        if (changed) {
+          messages.sort((a, b) => a.id - b.id);
+          saveState();
+        }
+        return changed;
+      }
+
+      // --- Cevrimdisi Kuyruk Gonderici (Offline Queue) ---
+      async function flushQueue() {
+        if (isFlushing || pendingQueue.length === 0) return;
+        if (!hasServerTarget()) {
+          updateStatusUI();
+          return;
+        }
+        if (!navigator.onLine) {
+          connectionState = 'offline';
+          updateStatusUI();
+          scheduleQueueRetry();
+          return;
+        }
+
+        isFlushing = true;
+        updateStatusUI();
+
+        try {
+          while (pendingQueue.length > 0) {
+            const item = pendingQueue[0];
+            const res = await fetchWithTimeout(apiUrl('/api/messages'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                cid: item.cid,
+                sender: item.sender,
+                text: item.text
+              })
+            });
+
+            if (res.ok) {
+              const saved = await res.json();
+              // Kuyruktan cid ile cikar (poll sirasinda zaten silindiyse sonraki mesaji yanlislikla silme)
+              pendingQueue = pendingQueue.filter((q) => q.cid !== item.cid);
+
+              // Not: lastId'yi burada ilerletmiyoruz; diger kisinin ara mesajlarini
+              // kacirmamak icin lastId yalnizca GET /api/messages ile ilerler.
+              const exists = messages.some((m) => m.id === saved.id || (saved.cid && m.cid === saved.cid));
+              if (!exists) {
+                messages.push(saved);
+                messages.sort((a, b) => a.id - b.id);
+              }
+
+              connectionState = 'online';
+              consecutiveErrors = 0;
+              saveState();
+              renderMessages(false);
+              updateStatusUI();
+            } else if (res.status >= 400 && res.status < 500) {
+              // Gecersiz istek ise kuyrugu tikamamak icin cikar
+              pendingQueue = pendingQueue.filter((q) => q.cid !== item.cid);
+              saveState();
+              renderMessages(false);
+            } else {
+              // 5xx sunucu hatasi -> kuyrukta kalsin, birazdan tekrar dene
+              connectionState = 'offline';
+              break;
+            }
+          }
+        } catch {
+          // Ag hatasi veya zaman asimi -> mesaj ASLA silinmez, kuyrukta bekler
+          connectionState = 'offline';
+        } finally {
+          isFlushing = false;
+          updateStatusUI();
+          if (pendingQueue.length > 0) {
+            scheduleQueueRetry();
+          } else {
+            // Kuyruk bosaldiktan sonra olasi yeni mesajlari hemen cek
+            pollNow();
+          }
+        }
+      }
+
+      function scheduleQueueRetry() {
+        if (queueTimer) clearTimeout(queueTimer);
+        if (pendingQueue.length === 0) return;
+        queueTimer = setTimeout(() => {
+          queueTimer = null;
+          flushQueue();
+        }, QUEUE_RETRY_MS);
+      }
+
+      // --- Akilli Delta Polling (GET /api/messages?after_id=X) ---
+      async function pollMessages() {
+        if (isPolling) return;
+        if (!hasServerTarget()) {
+          updateStatusUI();
+          return;
+        }
+        if (!navigator.onLine) {
+          connectionState = 'offline';
+          updateStatusUI();
+          scheduleNextPoll();
+          return;
+        }
+
+        isPolling = true;
+        try {
+          const res = await fetchWithTimeout(apiUrl(`/api/messages?after_id=${lastId}`), {
+            method: 'GET',
+            cache: 'no-store'
+          });
+
+          if (res.status === 204) {
+            // Yeni mesaj yok -> 0 byte govde!
+            connectionState = 'online';
+            consecutiveErrors = 0;
+          } else if (res.ok) {
+            const data = await res.json();
+            connectionState = 'online';
+            consecutiveErrors = 0;
+            const changed = mergeConfirmedMessages(data);
+            if (changed) {
+              renderMessages(false);
+            }
+          } else {
+            consecutiveErrors++;
+            if (consecutiveErrors >= 2) connectionState = 'offline';
+          }
+        } catch {
+          consecutiveErrors++;
+          connectionState = 'offline';
+        } finally {
+          isPolling = false;
+          updateStatusUI();
+          scheduleNextPoll();
+        }
+      }
+
+      function scheduleNextPoll() {
+        if (pollTimer) clearTimeout(pollTimer);
+        let delay = document.hidden ? POLL_HIDDEN_MS : POLL_ACTIVE_MS;
+        if (consecutiveErrors > 0) {
+          // Hata durumunda nazikce yavasla (en fazla 8 saniye, hizli toparlanma icin)
+          delay = Math.min(8000, 3500 + consecutiveErrors * 1500);
+        }
+        pollTimer = setTimeout(pollMessages, delay);
+      }
+
+      function pollNow() {
+        if (pollTimer) clearTimeout(pollTimer);
+        pollMessages();
+      }
+
+      // --- Mesaj Gonderme ---
+      function sendMessage() {
+        if (!nickname) {
+          openNickModal();
+          return;
+        }
+        const text = elInput.value.trim();
+        if (!text) return;
+
+        const queuedMsg = {
+          cid: generateCid(),
+          sender: nickname,
+          text,
+          ts: Date.now()
+        };
+
+        // 1. Once cihaz hafizasina kaydet
+        pendingQueue.push(queuedMsg);
+        saveState();
+
+        // 2. Girisi temizle ve ekranda hemen ⏳ ile goster
+        elInput.value = '';
+        autoResizeInput();
+        renderMessages(true);
+        updateStatusUI();
+
+        // 3. Arka planda sunucuya gondermeyi dene
+        flushQueue();
+      }
+
+      function autoResizeInput() {
+        elInput.style.height = 'auto';
+        elInput.style.height = Math.min(elInput.scrollHeight, 120) + 'px';
+      }
+
+      // --- Takma Ad Yonetimi ---
+      function updateNickUI() {
+        elNickBtn.textContent = nickname || 'Ad sec';
+      }
+
+      function openNickModal() {
+        elNickInput.value = nickname;
+        elNickModal.classList.add('open');
+        setTimeout(() => elNickInput.focus(), 50);
+      }
+
+      elNickBtn.addEventListener('click', openNickModal);
+
+      elNickForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = elNickInput.value.trim().slice(0, 32);
+        if (!val) return;
+        nickname = val;
+        localStorage.setItem(KEYS.NICK, nickname);
+        elNickModal.classList.remove('open');
+        updateNickUI();
+        renderMessages(false);
+        elInput.focus();
+      });
+
+      // --- Olay Dinleyicileri ---
+      elComposer.addEventListener('submit', (e) => {
+        e.preventDefault();
+        sendMessage();
+      });
+
+      elInput.addEventListener('input', autoResizeInput);
+
+      elInput.addEventListener('keydown', (e) => {
+        // Masaustunde Enter gonderir, Shift+Enter yeni satir acar
+        if (e.key === 'Enter' && !e.shiftKey) {
+          const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+          if (!isMobile) {
+            e.preventDefault();
+            sendMessage();
+          }
+        }
+      });
+
+      elScrollBtn.addEventListener('click', scrollToBottom);
+
+      elMessages.addEventListener('scroll', () => {
+        if (isNearBottom()) {
+          elScrollBtn.classList.remove('show');
+        }
+      });
+
+      // Internet geri geldigi an kuyrugu ve polling'i hemen tetikle
+      window.addEventListener('online', () => {
+        connectionState = 'connecting';
+        consecutiveErrors = 0;
+        updateStatusUI();
+        flushQueue();
+        pollNow();
+      });
+
+      window.addEventListener('offline', () => {
+        connectionState = 'offline';
+        updateStatusUI();
+      });
+
+      // Uygulamaya geri donulunce hemen kontrol et
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          flushQueue();
+          pollNow();
+        }
+      });
+
+      // --- Sunucu Adresi Yonetimi ---
+      function openServerModal() {
+        elServerInput.value = serverUrl;
+        elServerStatus.textContent = serverUrl ? `Mevcut: ${serverUrl}` : (IS_FILE_PROTOCOL ? 'APK icin sunucu adresi gerekli.' : 'Bos birakilirsa mevcut adres kullanilir.');
+        elServerStatus.className = 'modal-status';
+        elServerModal.classList.add('open');
+        setTimeout(() => elServerInput.focus(), 50);
+      }
+
+      elServerBtn.addEventListener('click', openServerModal);
+
+      elServerCancelBtn.addEventListener('click', () => {
+        elServerModal.classList.remove('open');
+      });
+
+      elServerForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const normalized = normalizeServerUrl(elServerInput.value);
+        if (IS_FILE_PROTOCOL && !normalized) {
+          elServerStatus.textContent = 'Lutfen gecerli bir sunucu adresi gir.';
+          elServerStatus.className = 'modal-status err';
+          return;
+        }
+
+        serverUrl = normalized;
+        if (serverUrl) {
+          localStorage.setItem(KEYS.SERVER, serverUrl);
+        } else {
+          localStorage.removeItem(KEYS.SERVER);
+        }
+
+        elServerModal.classList.remove('open');
+        connectionState = 'connecting';
+        consecutiveErrors = 0;
+        updateStatusUI();
+        flushQueue();
+        pollNow();
+
+        if (!nickname) {
+          openNickModal();
+        }
+      });
+
+      // --- PWA Service Worker Kaydi ---
+      if (!IS_FILE_PROTOCOL && 'serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+      }
+
+      // --- Baslat ---
+      updateNickUI();
+      renderMessages(true);
+      updateStatusUI();
+
+      if (!hasServerTarget()) {
+        openServerModal();
+      } else if (!nickname) {
+        openNickModal();
+      }
+
+      if (hasServerTarget()) {
+        flushQueue();
+        pollNow();
+      }
+    })();
+  </script>
+</body>
+</html>

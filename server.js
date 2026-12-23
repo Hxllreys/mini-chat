@@ -1,0 +1,339 @@
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+
+// --- Yapilandirma ---
+const PORT = parseInt(process.env.PORT || '3000', 10);
+const HOST = process.env.HOST || '0.0.0.0';
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const DATA_DIR = path.join(__dirname, 'data');
+const DATA_FILE = path.join(DATA_DIR, 'messages.json');
+const MAX_MESSAGES = 5000;
+const MAX_BODY_BYTES = 8 * 1024; // 8 KB (tek mesaj icin fazlasiyla yeterli)
+const MAX_TEXT_LENGTH = 2000;
+const MAX_SENDER_LENGTH = 32;
+
+// --- Bellek Ici Durum + Atomik JSON Kaydi ---
+let messages = [];
+let nextId = 1;
+const clientIdMap = new Map(); // cid -> message (tekrar gonderimde cift kaydi onler)
+
+function loadMessages() {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (!fs.existsSync(DATA_FILE)) {
+      return;
+    }
+    const raw = fs.readFileSync(DATA_FILE, 'utf8');
+    if (!raw.trim()) return;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      messages = parsed;
+      for (const m of messages) {
+        if (typeof m.id === 'number' && m.id >= nextId) {
+          nextId = m.id + 1;
+        }
+        if (m.cid) {
+          clientIdMap.set(m.cid, m);
+        }
+      }
+      console.log(`[DB] ${messages.length} mesaj yuklendi (son id: ${nextId - 1}).`);
+    }
+  } catch (err) {
+    console.error('[DB] Mesajlar yuklenirken hata:', err.message);
+  }
+}
+
+let saveTimer = null;
+function scheduleSave() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(saveMessagesSync, 200);
+}
+
+function saveMessagesSync() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    const tmpFile = DATA_FILE + '.tmp';
+    fs.writeFileSync(tmpFile, JSON.stringify(messages), 'utf8');
+    fs.renameSync(tmpFile, DATA_FILE);
+  } catch (err) {
+    console.error('[DB] Kayit hatasi:', err.message);
+  }
+}
+
+function addMessage({ cid, sender, text }) {
+  // Ayni client_id daha once kaydedildiyse mevcut mesaji don (idempotent)
+  if (cid && clientIdMap.has(cid)) {
+    return clientIdMap.get(cid);
+  }
+
+  const msg = {
+    id: nextId++,
+    cid: cid || null,
+    sender,
+    text,
+    ts: Date.now()
+  };
+
+  messages.push(msg);
+  if (msg.cid) {
+    clientIdMap.set(msg.cid, msg);
+  }
+
+  // Bellek ve dosya boyutunu sinirli tut
+  if (messages.length > MAX_MESSAGES) {
+    const removed = messages.splice(0, messages.length - MAX_MESSAGES);
+    for (const r of removed) {
+      if (r.cid) clientIdMap.delete(r.cid);
+    }
+  }
+
+  scheduleSave();
+  return msg;
+}
+
+// --- Yardimci HTTP Fonksiyonlari ---
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.css': 'text/css; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.png': 'image/png'
+};
+
+function sendJson(req, res, statusCode, payload) {
+  const json = JSON.stringify(payload);
+  const acceptEncoding = req.headers['accept-encoding'] || '';
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store'
+  };
+
+  if (json.length > 256 && acceptEncoding.includes('gzip')) {
+    zlib.gzip(json, (err, compressed) => {
+      if (err) {
+        res.writeHead(statusCode, headers);
+        res.end(json);
+        return;
+      }
+      headers['Content-Encoding'] = 'gzip';
+      headers['Content-Length'] = compressed.length;
+      res.writeHead(statusCode, headers);
+      res.end(compressed);
+    });
+  } else {
+    const buf = Buffer.from(json, 'utf8');
+    headers['Content-Length'] = buf.length;
+    res.writeHead(statusCode, headers);
+    res.end(buf);
+  }
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new Error('PAYLOAD_TOO_LARGE'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        reject(new Error('INVALID_JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function serveStatic(req, res, pathname) {
+  let relPath = pathname === '/' ? '/index.html' : pathname;
+  // Path traversal korumasi
+  const safePath = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
+  const fullPath = path.join(PUBLIC_DIR, safePath);
+
+  if (!fullPath.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
+  }
+
+  fs.readFile(fullPath, (err, data) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not Found');
+      return;
+    }
+
+    const ext = path.extname(fullPath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const isSw = safePath.endsWith('sw.js');
+    const headers = {
+      'Content-Type': contentType,
+      'Cache-Control': isSw ? 'no-cache' : 'public, max-age=300'
+    };
+
+    const acceptEncoding = req.headers['accept-encoding'] || '';
+    if (data.length > 512 && acceptEncoding.includes('gzip')) {
+      zlib.gzip(data, (zErr, compressed) => {
+        if (zErr) {
+          headers['Content-Length'] = data.length;
+          res.writeHead(200, headers);
+          res.end(data);
+          return;
+        }
+        headers['Content-Encoding'] = 'gzip';
+        headers['Content-Length'] = compressed.length;
+        res.writeHead(200, headers);
+        res.end(compressed);
+      });
+    } else {
+      headers['Content-Length'] = data.length;
+      res.writeHead(200, headers);
+      res.end(data);
+    }
+  });
+}
+
+// --- HTTP Sunucu ---
+const server = http.createServer(async (req, res) => {
+  // CORS basliklari (APK WebView file:// ve farkli origin erisimi icin)
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Private-Network', 'true');
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
+
+  const pathname = parsedUrl.pathname;
+
+  // 1. Saglik kontrolu
+  if (req.method === 'GET' && pathname === '/api/health') {
+    sendJson(req, res, 200, { ok: true, count: messages.length });
+    return;
+  }
+
+  // 2. Sadece after_id'den sonraki yeni mesajlari getir (Delta Polling)
+  if (req.method === 'GET' && (pathname === '/api/messages' || pathname === '/messages')) {
+    const afterId = parseInt(parsedUrl.searchParams.get('after_id') || '0', 10) || 0;
+    const limitParam = parseInt(parsedUrl.searchParams.get('limit') || '100', 10);
+    const limit = Math.min(Math.max(limitParam || 100, 1), 300);
+
+    // Yeni mesaj yoksa 204 No Content don (0 byte govde -> sifira yakin veri tuketimi)
+    const lastServerId = messages.length > 0 ? messages[messages.length - 1].id : 0;
+    if (afterId > 0 && afterId >= lastServerId) {
+      res.writeHead(204, { 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+
+    let result;
+    if (afterId <= 0) {
+      // Ilk acilista son `limit` mesaji don
+      result = messages.slice(-limit);
+    } else {
+      // Sadece after_id'den buyuk mesajlar
+      result = [];
+      for (let i = 0; i < messages.length; i++) {
+        if (messages[i].id > afterId) {
+          result.push(messages[i]);
+          if (result.length >= limit) break;
+        }
+      }
+    }
+
+    if (result.length === 0 && afterId > 0) {
+      res.writeHead(204, { 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+
+    sendJson(req, res, 200, result);
+    return;
+  }
+
+  // 3. Yeni mesaj gonder (cid ile cift kayit korumali)
+  if (req.method === 'POST' && (pathname === '/api/messages' || pathname === '/messages')) {
+    try {
+      const body = await readJsonBody(req);
+      const sender = typeof body.sender === 'string' ? body.sender.trim().slice(0, MAX_SENDER_LENGTH) : '';
+      const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_TEXT_LENGTH) : '';
+      const cid = typeof body.cid === 'string' ? body.cid.trim().slice(0, 64) : null;
+
+      if (!sender || !text) {
+        sendJson(req, res, 400, { error: 'sender ve text alanlari zorunludur.' });
+        return;
+      }
+
+      const saved = addMessage({ cid, sender, text });
+      sendJson(req, res, 200, saved);
+    } catch (err) {
+      if (err.message === 'PAYLOAD_TOO_LARGE') {
+        sendJson(req, res, 413, { error: 'Mesaj cok buyuk.' });
+      } else {
+        sendJson(req, res, 400, { error: 'Gecersiz JSON verisi.' });
+      }
+    }
+    return;
+  }
+
+  // 4. Statik frontend dosyalari
+  if (req.method === 'GET') {
+    serveStatic(req, res, pathname);
+    return;
+  }
+
+  res.writeHead(405);
+  res.end('Method Not Allowed');
+});
+
+// --- Baslatma & Guvenli Kapanis ---
+loadMessages();
+
+server.listen(PORT, HOST, () => {
+  console.log(`Mini Chat sunucusu calisiyor: http://localhost:${PORT}`);
+});
+
+function shutdown() {
+  console.log('\nSunucu kapatiliyor, mesajlar kaydediliyor...');
+  saveMessagesSync();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2000);
+}
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
