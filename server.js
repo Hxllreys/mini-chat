@@ -247,6 +247,21 @@ function serveStatic(req, res, pathname) {
 }
 
 // --- HTTP Sunucu ---
+
+// MC_HTTP_ENDPOINTS
+const _mcTyping = {};
+const _mcReads = {};
+const _mcReacts = {};
+async function _mcReadJson(req) {
+  let raw = '';
+  for await (const chunk of req) raw += chunk;
+  try { return JSON.parse(raw || '{}'); } catch { return {}; }
+}
+function _mcJson(res, data) {
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(data));
+}
+
 const server = http.createServer(async (req, res) => {
   // CORS basliklari (APK WebView file:// ve farkli origin erisimi icin)
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -272,6 +287,42 @@ const server = http.createServer(async (req, res) => {
   const pathname = parsedUrl.pathname;
 
   // 1. Saglik kontrolu
+
+  if (req.method === 'POST' && pathname === '/api/typing') {
+    const body = await _mcReadJson(req);
+    const user = String(body.user || '').trim();
+    if (user) _mcTyping[user] = Date.now();
+    return _mcJson(res, { ok: true });
+  }
+  if (req.method === 'POST' && pathname === '/api/read') {
+    const body = await _mcReadJson(req);
+    const user = String(body.user || '').trim();
+    const lastId = Number(body.lastId || 0);
+    if (user && lastId > (_mcReads[user] || 0)) _mcReads[user] = lastId;
+    return _mcJson(res, { ok: true, reads: _mcReads });
+  }
+  if (req.method === 'POST' && pathname === '/api/react') {
+    const body = await _mcReadJson(req);
+    const id = String(body.id || '').trim();
+    const emoji = String(body.emoji || '').trim();
+    const user = String(body.user || '').trim();
+    if (id && emoji && user) {
+      if (!_mcReacts[id]) _mcReacts[id] = {};
+      if (_mcReacts[id][user] === emoji) delete _mcReacts[id][user];
+      else _mcReacts[id][user] = emoji;
+    }
+    return _mcJson(res, { ok: true, reacts: _mcReacts[id] || {} });
+  }
+  if (req.method === 'GET' && pathname === '/api/status') {
+    const now = Date.now();
+    const typing = [];
+    for (const k of Object.keys(_mcTyping)) {
+      if (now - _mcTyping[k] < 4500) typing.push(k);
+      else delete _mcTyping[k];
+    }
+    return _mcJson(res, { typing, reads: _mcReads, reacts: _mcReacts });
+  }
+
   if (req.method === 'GET' && pathname === '/api/health') {
     sendJson(req, res, 200, { ok: true, count: messages.length });
     return;
