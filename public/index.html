@@ -521,6 +521,47 @@
   padding: 2px 0 !important;
 }
 
+  
+/* MC_V16_IG_REPLY */
+.mc-ig-reply-wrap {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 4px;
+  max-width: 100%;
+}
+.mc-ig-reply-wrap.mine { align-items: flex-end; }
+.mc-ig-reply-wrap.other { align-items: flex-start; }
+.mc-ig-reply-label {
+  font-size: 11px;
+  color: #8e8e93;
+  margin-bottom: 4px;
+  padding: 0 4px;
+}
+.mc-ig-reply-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  max-width: 100%;
+}
+.mc-ig-reply-wrap.mine .mc-ig-reply-row { flex-direction: row-reverse; }
+.mc-ig-reply-bar {
+  width: 3px;
+  border-radius: 3px;
+  background: #555;
+  flex-shrink: 0;
+}
+.mc-ig-reply-quote {
+  background: #1c1c1e;
+  color: #9ca3af;
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: 16px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
   </style>
 </head>
 <body>
@@ -1727,6 +1768,83 @@
       });
     }
   });
+})();
+
+
+
+/* MC_V16_IG_REPLY_JS */
+(function () {
+  if (window._mcV16ReplyReady) return;
+  window._mcV16ReplyReady = true;
+
+  function formatIgReplies() {
+    document.querySelectorAll(".bubble").forEach(function (b) {
+      if (b.dataset.mcReplyFormatted === "1") return;
+      // Metin dugumunu veya .text elemanini bul
+      const textEl = b.querySelector(".text, .body, .msg-text") || b;
+      const raw = textEl.innerText || "";
+      if (!raw.trim().startsWith("↪")) return;
+
+      const lines = raw.split("\n");
+      if (lines.length < 2) return;
+
+      const firstLine = lines[0].replace(/^↪\s*/, "").trim();
+      const colonIdx = firstLine.indexOf(":");
+      const quotedText = (colonIdx !== -1 ? firstLine.slice(colonIdx + 1) : firstLine).trim() || firstLine;
+      const actualText = lines.slice(1).join("\n").trim();
+
+      const isMine = b.classList.contains("mine") ||
+        (b.parentElement && b.parentElement.classList.contains("mine")) ||
+        (b.getBoundingClientRect().left > window.innerWidth * 0.35);
+
+      const senderEl = b.querySelector(".sender, .name");
+      const senderName = senderEl ? senderEl.textContent.trim() : "";
+
+      // Balon icindeki metni sadece asil mesajla degistir
+      if (textEl !== b) {
+        textEl.textContent = actualText;
+      } else {
+        // Sadece ilk metin dugumlerini guncelle, meta/sender kalsin
+        for (const node of Array.from(b.childNodes)) {
+          if (node.nodeType === 3 && node.textContent.includes("↪")) {
+            node.textContent = actualText;
+            break;
+          }
+        }
+      }
+
+      // IG tarzi ust alinti blogunu balonun hemen ustune yerlestir
+      const wrap = document.createElement("div");
+      wrap.className = "mc-ig-reply-wrap " + (isMine ? "mine" : "other");
+
+      const lbl = document.createElement("div");
+      lbl.className = "mc-ig-reply-label";
+      lbl.textContent = isMine ? "Yanit verdin" : ((senderName ? senderName + " " : "") + "yanit verdi");
+
+      const row = document.createElement("div");
+      row.className = "mc-ig-reply-row";
+
+      const bar = document.createElement("div");
+      bar.className = "mc-ig-reply-bar";
+
+      const q = document.createElement("div");
+      q.className = "mc-ig-reply-quote";
+      q.textContent = quotedText;
+
+      row.appendChild(bar);
+      row.appendChild(q);
+      wrap.appendChild(lbl);
+      wrap.appendChild(row);
+
+      if (b.parentElement) {
+        b.parentElement.insertBefore(wrap, b);
+      }
+      b.dataset.mcReplyFormatted = "1";
+    });
+  }
+
+  setInterval(formatIgReplies, 400);
+  formatIgReplies();
 })();
 
 </script>
