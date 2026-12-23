@@ -386,7 +386,13 @@
     .modal-status.err { color: var(--err); }
   
 /* --- MiniChat Ek Ozellikler --- */
+.bubble {
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  touch-action: pan-y; transition: transform 0.15s ease;
+}
 .mc-reply-preview {
+  position: fixed; left: 50%; bottom: 68px; transform: translateX(-50%);
+  width: 100%; max-width: 760px; z-index: 998;
   display: none; align-items: center; justify-content: space-between; gap: 8px;
   background: #1a1a1a; border-left: 3px solid #e5e5e5;
   padding: 6px 12px; font-size: 12px; color: #d4d4d4;
@@ -726,9 +732,7 @@
             qEl.textContent = (m.replyTo.sender || "") + ": " + m.replyTo.text;
             bubble.appendChild(qEl);
           }
-          bubble.addEventListener("click", () => {
-            if (window._mcOpenReactBar) window._mcOpenReactBar(m);
-          });
+          if (window._mcBindBubble) window._mcBindBubble(bubble, m, isMine);
           if (window._mcReactions && (m.id || m.cid)) {
             const rxObj = window._mcReactions[String(m.id || m.cid)];
             if (rxObj && Object.keys(rxObj).length > 0) {
