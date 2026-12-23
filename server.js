@@ -15,6 +15,36 @@ const MAX_MESSAGES = 5000;
 const MAX_BODY_BYTES = 8 * 1024; // 8 KB (tek mesaj icin fazlasiyla yeterli)
 const MAX_TEXT_LENGTH = 2000;
 const MAX_SENDER_LENGTH = 32;
+const AUTO_CLEAR_MS = 48 * 60 * 60 * 1000; // 2 gun (48 saat)
+
+function pruneOldMessages() {
+  const cutoff = Date.now() - AUTO_CLEAR_MS;
+  const before = messages.length;
+  if (before === 0) return;
+
+  messages = messages.filter((m) => {
+    const t = Number(m.ts || m.timestamp || m.time || (m.createdAt ? Date.parse(m.createdAt) : 0));
+    if (!t || Number.isNaN(t)) return true; // zaman damgasi yoksa koru
+    return t >= cutoff;
+  });
+
+  if (messages.length !== before) {
+    clientIdMap.clear();
+    for (const m of messages) {
+      if (m.cid) clientIdMap.set(m.cid, m);
+    }
+    try {
+      const tmpFile = DATA_FILE + ".tmp";
+      fs.writeFileSync(tmpFile, JSON.stringify(messages, null, 2), "utf8");
+      fs.renameSync(tmpFile, DATA_FILE);
+    } catch (e) {}
+    console.log(`[DB] 2 gunden eski ${before - messages.length} mesaj temizlendi.`);
+  }
+}
+
+setInterval(pruneOldMessages, 60 * 60 * 1000); // saatte bir kontrol et
+setTimeout(pruneOldMessages, 5000); // acilistan 5 sn sonra ilk kontrol
+
 
 // --- Bellek Ici Durum + Atomik JSON Kaydi ---
 let messages = [];
