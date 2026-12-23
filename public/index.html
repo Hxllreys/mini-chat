@@ -454,7 +454,7 @@
         </div>
       </div>
       <div class="header-actions">
-          <button type="button" class="mc-extra-btn" id="mcSoundBtn" title="Bildirim Sesi">🔔</button>
+          <button type="button" class="mc-extra-btn" id="mcUpdateBtn" title="Guncelle">🔄</button><button type="button" class="mc-extra-btn" id="mcSoundBtn" title="Bildirim Sesi">🔔</button>
           <button type="button" class="mc-extra-btn" id="mcPinBtn" title="PIN Kilidi">🔓</button>
         <button id="serverBtn" class="icon-btn" type="button" title="Sunucu adresini degistir" aria-label="Sunucu adresi">⚙️</button>
         <button id="nickBtn" class="nick-btn" type="button" title="Takma adi degistir">Ad sec</button>
@@ -1184,7 +1184,7 @@
           } catch(e) {}
         }
 
-        const soundBtn = document.getElementById("mcSoundBtn");
+        const updBtn = document.getElementById("mcUpdateBtn"); if (updBtn) updBtn.onclick = () => { if (window.MiniChatAndroid) window.MiniChatAndroid.updateApp(); else location.reload(true); }; const soundBtn = document.getElementById("mcSoundBtn");
         function updSound() { if (soundBtn) soundBtn.textContent = soundOn ? "🔔" : "🔕"; }
         updSound();
         if (soundBtn) soundBtn.onclick = () => {
