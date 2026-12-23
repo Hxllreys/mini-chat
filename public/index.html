@@ -524,7 +524,10 @@
       let nickname = (localStorage.getItem(KEYS.NICK) || '').trim();
       let serverUrl = normalizeServerUrl(localStorage.getItem(KEYS.SERVER) || '');
       const DEFAULT_SERVER_URL = "https://mini-chat-mtfz.onrender.com";
-      if (!serverUrl || serverUrl.startsWith("file:")) serverUrl = DEFAULT_SERVER_URL;
+      if (!serverUrl || !/^https?:\/\//i.test(serverUrl)) {
+        serverUrl = DEFAULT_SERVER_URL;
+        try { localStorage.setItem(KEYS.SERVER, serverUrl); } catch (e) {}
+      }
       let messages = loadJson(KEYS.MESSAGES, []);
       let pendingQueue = loadJson(KEYS.QUEUE, []);
       let lastId = parseInt(localStorage.getItem(KEYS.LAST_ID) || '0', 10) || 0;
