@@ -427,25 +427,11 @@
 }
 .mc-react-bar button:active { background: #333; }
 .mc-react-bar .mc-rx-reply { font-size: 13px; background: #262626; border-radius: 14px; padding: 4px 10px; }
-.mc-pin-overlay {
-  position: fixed; inset: 0; background: #000; z-index: 9999;
-  display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-}
-.mc-pin-overlay.show { display: flex; }
-.mc-pin-input {
-  background: #1c1c1e; color: #fff; border: 1px solid #333; border-radius: 12px;
-  font-size: 24px; letter-spacing: 8px; text-align: center; width: 160px; padding: 10px; outline: none;
-}
+
 .mc-extra-btn {
   background: #1c1c1e; color: #f5f5f5; border: 1px solid #2e2e32;
   border-radius: 8px; padding: 5px 8px; font-size: 13px; cursor: pointer;
-}
-
-  
-html.mc-locked .app { visibility: hidden !important; }
-html.mc-locked #mcPinOverlay { display: flex !important; }
-  </style>
-  <script>if(localStorage.getItem("mc_pin"))document.documentElement.classList.add("mc-locked");</script>
+}  </style>
 </head>
 <body>
   <div class="app">
@@ -459,7 +445,6 @@ html.mc-locked #mcPinOverlay { display: flex !important; }
       </div>
       <div class="header-actions">
           <button type="button" class="mc-extra-btn" id="mcUpdateBtn" title="Guncelle">🔄</button><button type="button" class="mc-extra-btn" id="mcSoundBtn" title="Bildirim Sesi">🔔</button>
-          <button type="button" class="mc-extra-btn" id="mcPinBtn" title="PIN Kilidi">🔓</button>
         <button id="serverBtn" class="icon-btn" type="button" title="Sunucu adresini degistir" aria-label="Sunucu adresi">⚙️</button>
         <button id="nickBtn" class="nick-btn" type="button" title="Takma adi degistir">Ad sec</button>
       </div>
@@ -1200,44 +1185,7 @@ html.mc-locked #mcPinOverlay { display: flex !important; }
           if (soundOn) playBeep();
         };
 
-        // Istege Bagli 4 Haneli PIN Kilidi
-        const pinBtn = document.getElementById("mcPinBtn");
-        const pinOverlay = document.getElementById("mcPinOverlay");
-        const pinInput = document.getElementById("mcPinInput");
-        const pinErr = document.getElementById("mcPinErr");
-        function getPin() { return localStorage.getItem("mc_pin") || ""; }
-        function updPinBtn() { if (pinBtn) pinBtn.textContent = getPin() ? "🔒" : "🔓"; }
-        updPinBtn();
-        if (getPin() && pinOverlay) {
-          pinOverlay.classList.add("show");
-          setTimeout(() => pinInput && pinInput.focus(), 100);
-        }
-        if (pinInput) pinInput.oninput = () => {
-          if (pinInput.value.length === 4) {
-            if (pinInput.value === getPin()) {
-              document.documentElement.classList.remove("mc-locked"); pinOverlay.classList.remove("show");
-              pinInput.value = ""; pinErr.textContent = "";
-            } else {
-              pinErr.textContent = "Hatali PIN";
-              pinInput.value = "";
-            }
-          }
-        };
-        if (pinBtn) pinBtn.onclick = () => {
-          const cur = getPin();
-          if (cur) {
-            if (confirm("PIN kilidini kaldirmak istiyor musun?")) {
-              localStorage.removeItem("mc_pin"); updPinBtn();
-            }
-          } else {
-            const p = prompt("4 haneli yeni PIN belirle (iptal icin bos birak):");
-            if (p && /^\d{4}$/.test(p.trim())) {
-              localStorage.setItem("mc_pin", p.trim());
-              updPinBtn();
-              alert("PIN kilidi aktif edildi!");
-            }
-          }
-        };
+        localStorage.removeItem("mc_pin");
 
         // Yanit Verme (Alintilama)
         const replyBox = document.getElementById("mcReplyPreview");
@@ -1385,11 +1333,6 @@ html.mc-locked #mcPinOverlay { display: flex !important; }
   <div id="mcReplyPreview" class="mc-reply-preview">
     <span id="mcReplyText" class="mc-reply-preview-text"></span>
     <button type="button" id="mcReplyClose" class="mc-reply-close">&times;</button>
-  </div>
-  <div id="mcPinOverlay" class="mc-pin-overlay">
-    <div style="font-size:18px;font-weight:600;color:#f5f5f5;">MiniChat Kilitli</div>
-    <input id="mcPinInput" class="mc-pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" />
-    <div id="mcPinErr" style="color:#ef4444;font-size:13px;height:18px;"></div>
   </div>
 
 </body>
