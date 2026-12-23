@@ -1701,6 +1701,34 @@
   }, 2000);
 })();
 
+
+
+/* MC_V15_UPDATE_FIX */
+(function () {
+  if (window._mcUpdFixReady) return;
+  window._mcUpdFixReady = true;
+  document.addEventListener("click", function (e) {
+    const btn = e.target.closest("#mcUpdateBtn");
+    if (!btn) return;
+    e.preventDefault();
+    btn.style.opacity = "0.5";
+    if (window.MiniChatAndroid && typeof window.MiniChatAndroid.updateApp === "function") {
+      window.MiniChatAndroid.updateApp();
+      setTimeout(() => { btn.style.opacity = "1"; }, 1500);
+    } else {
+      const p1 = ("caches" in window)
+        ? caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k))))
+        : Promise.resolve();
+      const p2 = ("serviceWorker" in navigator)
+        ? navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister())))
+        : Promise.resolve();
+      Promise.all([p1, p2]).finally(() => {
+        location.replace(location.pathname + "?v=" + Date.now());
+      });
+    }
+  });
+})();
+
 </script>
 
   <div id="mcReactBar" class="mc-react-bar"></div>
