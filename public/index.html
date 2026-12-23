@@ -464,6 +464,43 @@
 #mcV12Reply.show { display: flex !important; }
 .mc-typing-active { color: #22c55e !important; font-weight: 600; }
 
+  
+/* MC_V13_IG_TYPING */
+#mcIgTyping {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  background: #262626;
+  border-radius: 18px 18px 18px 4px;
+  padding: 12px 16px;
+  width: fit-content;
+  margin: 6px 0 8px 10px;
+}
+#mcIgTyping.show { display: inline-flex !important; }
+#mcIgTyping .mc-ig-name {
+  font-size: 11px;
+  color: #a8a8a8;
+  margin-right: 4px;
+}
+#mcIgTyping .mc-ig-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+#mcIgTyping .mc-ig-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a8a8a8;
+  animation: mcIgBounce 1.2s infinite ease-in-out;
+}
+#mcIgTyping .mc-ig-dot:nth-child(2) { animation-delay: 0.2s; }
+#mcIgTyping .mc-ig-dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes mcIgBounce {
+  0%, 60%, 100% { transform: translateY(0) scale(0.85); opacity: 0.45; }
+  30% { transform: translateY(-5px) scale(1.15); opacity: 1; background: #ffffff; }
+}
+
   </style>
 </head>
 <body>
@@ -1621,16 +1658,23 @@
       if (d.reacts) serverReacts = d.reacts;
       paintExtras();
 
-      const statusEl = document.querySelector("#statusText, .status, .subtitle");
-      if (statusEl) {
-        const others = (d.typing || []).filter(u => u && u !== my);
+      const others = (d.typing || []).filter(u => u && u !== my);
+      let igBox = document.getElementById("mcIgTyping");
+      const listEl = document.querySelector("#messages, .messages, main");
+      if (!igBox && listEl) {
+        igBox = document.createElement("div");
+        igBox.id = "mcIgTyping";
+        igBox.innerHTML = '<span class="mc-ig-name"></span><span class="mc-ig-dots"><span class="mc-ig-dot"></span><span class="mc-ig-dot"></span><span class="mc-ig-dot"></span></span>';
+        listEl.appendChild(igBox);
+      }
+      if (igBox) {
         if (others.length) {
-          if (!statusEl.dataset.orig) statusEl.dataset.orig = statusEl.textContent;
-          statusEl.textContent = others.join(", ") + " yaziyor...";
-          statusEl.classList.add("mc-typing-active");
-        } else if (statusEl.classList.contains("mc-typing-active")) {
-          statusEl.textContent = statusEl.dataset.orig || "Bagli";
-          statusEl.classList.remove("mc-typing-active");
+          igBox.querySelector(".mc-ig-name").textContent = others.join(", ");
+          if (listEl && igBox.parentElement === listEl) listEl.appendChild(igBox);
+          igBox.classList.add("show");
+          if (listEl) listEl.scrollTop = listEl.scrollHeight;
+        } else {
+          igBox.classList.remove("show");
         }
       }
     }).catch(() => {});
