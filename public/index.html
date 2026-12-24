@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v30";
+  const LOCAL_VER = "v31";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2575,5 +2575,207 @@ function renderMediaTokens() {
     setTimeout(mcRenderLocations, 300);
   }
 </script>
+
+/* MC_V31_PLUS_MENU */
+<script>
+(function () {
+  if (window.__mcV31PlusInit) return;
+  window.__mcV31PlusInit = true;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    #mcPlusMenu {
+      position: fixed;
+      left: 12px;
+      bottom: 72px;
+      z-index: 9999;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      background: #141821;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 14px;
+      padding: 8px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+      min-width: 195px;
+    }
+    #mcPlusMenu button {
+      background: #1d2330;
+      color: #fff;
+      border: 0;
+      border-radius: 10px;
+      padding: 9px 12px;
+      text-align: left;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    #mcPlusMenu button.active {
+      background: #2563eb;
+    }
+    #mcPlusBtn {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 0;
+      background: #2563eb;
+      color: #fff;
+      font-size: 22px;
+      line-height: 1;
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+  `;
+  document.head.appendChild(style);
+
+  const menu = document.createElement("div");
+  menu.id = "mcPlusMenu";
+
+  let recorder = null;
+  let chunks = [];
+  let isRecording = false;
+
+  function hideOldInlineButtons(inputEl) {
+    const bar = inputEl.closest("form") || inputEl.parentElement;
+    if (!bar) return;
+    bar.querySelectorAll("button").forEach(b => {
+      if (b.id === "mcPlusBtn" || b.type === "submit") return;
+      const t = (b.textContent || "").trim();
+      if (["📎", "📷", "📍", "1", "1️⃣", "⏳"].includes(t) || b.id === "mcCamBtn" || b.id === "mcLocBtn") {
+        b.style.display = "none";
+      }
+    });
+  }
+
+  function sendVoiceBlob(blob) {
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      try {
+        const res = await fetch("/api/media", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dataUrl: reader.result, mime: blob.type || "audio/webm", viewOnce: false })
+        });
+        const data = await res.json();
+        if (data && data.ok && typeof window.__mcOnNativeMedia === "function") {
+          window.__mcOnNativeMedia({ ok: true, id: data.id, kind: "audio", viewOnce: false });
+        }
+      } catch (e) {}
+    };
+    reader.readAsDataURL(blob);
+  }
+
+  async function toggleVoiceRecord(btn) {
+    if (!isRecording) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert("Bu cihazda ses kaydi desteklenmiyor.");
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        chunks = [];
+        recorder = new MediaRecorder(stream);
+        recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        recorder.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          if (blob.size > 0) sendVoiceBlob(blob);
+        };
+        recorder.start();
+        isRecording = true;
+        btn.textContent = "⏹ Kaydi Durdur ve Gonder";
+        btn.classList.add("active");
+      } catch (e) {
+        alert("Mikrofon izni verilmedi.");
+      }
+    } else {
+      try { recorder.stop(); } catch (e) {}
+      isRecording = false;
+      btn.textContent = "🎤 Sesli Mesaj";
+      btn.classList.remove("active");
+      menu.style.display = "none";
+    }
+  }
+
+  const bGallery = document.createElement("button");
+  bGallery.type = "button";
+  bGallery.textContent = "📎 Galeri";
+  bGallery.onclick = () => {
+    menu.style.display = "none";
+    if (window.MiniChatAndroid && typeof window.MiniChatAndroid.pickMedia === "function") {
+      window.MiniChatAndroid.pickMedia(window.__mcVo ? 1 : 0);
+    } else {
+      const fi = document.querySelector("input[type='file']");
+      if (fi) fi.click();
+    }
+  };
+
+  const bCam = document.createElement("button");
+  bCam.type = "button";
+  bCam.textContent = "📷 Kamera";
+  bCam.onclick = () => {
+    menu.style.display = "none";
+    if (window.MiniChatAndroid && typeof window.MiniChatAndroid.takePhoto === "function") {
+      window.MiniChatAndroid.takePhoto(window.__mcVo ? 1 : 0);
+    }
+  };
+
+  const bLoc = document.createElement("button");
+  bLoc.type = "button";
+  bLoc.textContent = "📍 Konum";
+  bLoc.onclick = () => {
+    menu.style.display = "none";
+    if (window.MiniChatAndroid && typeof window.MiniChatAndroid.shareLocation === "function") {
+      window.MiniChatAndroid.shareLocation();
+    }
+  };
+
+  const bVo = document.createElement("button");
+  bVo.type = "button";
+  bVo.textContent = "1️⃣ Tek Gonderimlik: Kapali";
+  bVo.onclick = () => {
+    window.__mcVo = !window.__mcVo;
+    bVo.classList.toggle("active", !!window.__mcVo);
+    bVo.textContent = window.__mcVo ? "1️⃣ Tek Gonderimlik: Acik" : "1️⃣ Tek Gonderimlik: Kapali";
+  };
+
+  const bVoice = document.createElement("button");
+  bVoice.type = "button";
+  bVoice.textContent = "🎤 Sesli Mesaj";
+  bVoice.onclick = () => toggleVoiceRecord(bVoice);
+
+  [bGallery, bCam, bLoc, bVo, bVoice].forEach(el => menu.appendChild(el));
+  document.body.appendChild(menu);
+
+  function mountPlus() {
+    const inputEl = document.querySelector("input[type='text'], textarea, #msgInput");
+    if (!inputEl) return;
+    hideOldInlineButtons(inputEl);
+    if (document.getElementById("mcPlusBtn")) return;
+
+    const plusBtn = document.createElement("button");
+    plusBtn.id = "mcPlusBtn";
+    plusBtn.type = "button";
+    plusBtn.textContent = "+";
+    plusBtn.onclick = (e) => {
+      e.stopPropagation();
+      menu.style.display = menu.style.display === "flex" ? "none" : "flex";
+    };
+
+    inputEl.parentElement.insertBefore(plusBtn, inputEl);
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!menu.contains(e.target) && e.target.id !== "mcPlusBtn") {
+      menu.style.display = "none";
+    }
+  });
+
+  const obs = new MutationObserver(mountPlus);
+  obs.observe(document.body, { childList: true, subtree: true });
+  setTimeout(mountPlus, 250);
+})();
+</script>
+/* END_MC_V31_PLUS_MENU */
+
 </body>
 </html>
