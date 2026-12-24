@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v31";
+  const LOCAL_VER = "v32";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2664,7 +2664,23 @@ function renderMediaTokens() {
     reader.readAsDataURL(blob);
   }
 
-  async function toggleVoiceRecord(btn) {
+  let nativeVoiceRec = false;
+    async function toggleVoiceRecord(btn) {
+      if (window.MiniChatAndroid && typeof window.MiniChatAndroid.startVoiceRecord === "function") {
+        if (!nativeVoiceRec) {
+          window.MiniChatAndroid.startVoiceRecord();
+          nativeVoiceRec = true;
+          btn.textContent = "Kaydi Durdur ve Gonder";
+          btn.classList.add("active");
+        } else {
+          window.MiniChatAndroid.stopVoiceRecord();
+          nativeVoiceRec = false;
+          btn.textContent = "Sesli Mesaj";
+          btn.classList.remove("active");
+          menu.style.display = "none";
+        }
+        return;
+      }
     if (!isRecording) {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         alert("Bu cihazda ses kaydi desteklenmiyor.");
