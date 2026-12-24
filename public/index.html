@@ -1772,78 +1772,108 @@
 
 
 
-/* MC_V16_IG_REPLY_JS */
+
+
+/* MC_V17_IG_REPLY_CLEAN */
 (function () {
-  if (window._mcV16ReplyReady) return;
-  window._mcV16ReplyReady = true;
+  if (window._mcV17ReplyReady) return;
+  window._mcV17ReplyReady = true;
+
+  function cleanOldPrefix(bubble, actualText) {
+    const ignoreSel = ".sender, .name, .meta, .time, .mc-react-pills, .mc-tick";
+    // 1. Alt elemanlarda ↪ iceren metin kutusunu bul ve temizle
+    const candidates = Array.from(bubble.querySelectorAll("*")).filter(el => {
+      if (el.matches(ignoreSel) || el.closest(ignoreSel)) return false;
+      return (el.textContent || "").includes("↪");
+    });
+    if (candidates.length) {
+      // En icteki metin elemanini al
+      const target = candidates[candidates.length - 1];
+      target.textContent = actualText;
+      return;
+    }
+    // 2. Dogrudan bubble icindeki text node / br duzenini temizle
+    let replaced = false;
+    for (const node of Array.from(bubble.childNodes)) {
+      if (node.nodeType === 3 && node.textContent.includes("↪")) {
+        const cleaned = node.textContent.replace(/↪[^\n]*\r?\n?/, "");
+        if (cleaned.trim()) {
+          node.textContent = cleaned;
+        } else {
+          const next = node.nextSibling;
+          node.remove();
+          if (next && next.nodeName === "BR") next.remove();
+        }
+        replaced = true;
+      }
+    }
+    if (!replaced && actualText) {
+      const span = document.createElement("div");
+      span.textContent = actualText;
+      bubble.prepend(span);
+    }
+  }
 
   function formatIgReplies() {
     document.querySelectorAll(".bubble").forEach(function (b) {
-      if (b.dataset.mcReplyFormatted === "1") return;
-      // Metin dugumunu veya .text elemanini bul
-      const textEl = b.querySelector(".text, .body, .msg-text") || b;
-      const raw = textEl.innerText || "";
-      if (!raw.trim().startsWith("↪")) return;
+      if (b.dataset.mcReplyV17 === "1") return;
+      const raw = (b.innerText || "").trim();
+      if (!raw.includes("↪")) return;
 
-      const lines = raw.split("\n");
-      if (lines.length < 2) return;
+      const lines = raw.split(/\r?\n/);
+      const idx = lines.findIndex(l => l.trim().startsWith("↪"));
+      if (idx === -1) return;
 
-      const firstLine = lines[0].replace(/^↪\s*/, "").trim();
+      const firstLine = lines[idx].replace(/^\s*↪\s*/, "").trim();
       const colonIdx = firstLine.indexOf(":");
       const quotedText = (colonIdx !== -1 ? firstLine.slice(colonIdx + 1) : firstLine).trim() || firstLine;
-      const actualText = lines.slice(1).join("\n").trim();
 
-      const isMine = b.classList.contains("mine") ||
-        (b.parentElement && b.parentElement.classList.contains("mine")) ||
-        (b.getBoundingClientRect().left > window.innerWidth * 0.35);
+      // Saat/meta satiri haric asil mesaji cikar
+      const afterLines = lines.slice(idx + 1).filter(l => !/^\d{1,2}:\d{2}/.test(l.trim()));
+      const actualText = afterLines.join("\n").trim();
 
-      const senderEl = b.querySelector(".sender, .name");
-      const senderName = senderEl ? senderEl.textContent.trim() : "";
+      cleanOldPrefix(b, actualText);
 
-      // Balon icindeki metni sadece asil mesajla degistir
-      if (textEl !== b) {
-        textEl.textContent = actualText;
-      } else {
-        // Sadece ilk metin dugumlerini guncelle, meta/sender kalsin
-        for (const node of Array.from(b.childNodes)) {
-          if (node.nodeType === 3 && node.textContent.includes("↪")) {
-            node.textContent = actualText;
-            break;
-          }
-        }
+      // Ustte zaten IG alinti kutusu yoksa ekle
+      const prev = b.previousElementSibling;
+      if (!prev || !prev.classList.contains("mc-ig-reply-wrap")) {
+        const isMine = b.classList.contains("mine") ||
+          (b.parentElement && b.parentElement.classList.contains("mine")) ||
+          (b.getBoundingClientRect().left > window.innerWidth * 0.35);
+
+        const senderEl = b.querySelector(".sender, .name");
+        const senderName = senderEl ? senderEl.textContent.trim() : "";
+
+        const wrap = document.createElement("div");
+        wrap.className = "mc-ig-reply-wrap " + (isMine ? "mine" : "other");
+
+        const lbl = document.createElement("div");
+        lbl.className = "mc-ig-reply-label";
+        lbl.textContent = isMine ? "Yanit verdin" : ((senderName ? senderName + " " : "") + "yanit verdi");
+
+        const row = document.createElement("div");
+        row.className = "mc-ig-reply-row";
+
+        const bar = document.createElement("div");
+        bar.className = "mc-ig-reply-bar";
+
+        const q = document.createElement("div");
+        q.className = "mc-ig-reply-quote";
+        q.textContent = quotedText;
+
+        row.appendChild(bar);
+        row.appendChild(q);
+        wrap.appendChild(lbl);
+        wrap.appendChild(row);
+
+        if (b.parentElement) b.parentElement.insertBefore(wrap, b);
       }
 
-      // IG tarzi ust alinti blogunu balonun hemen ustune yerlestir
-      const wrap = document.createElement("div");
-      wrap.className = "mc-ig-reply-wrap " + (isMine ? "mine" : "other");
-
-      const lbl = document.createElement("div");
-      lbl.className = "mc-ig-reply-label";
-      lbl.textContent = isMine ? "Yanit verdin" : ((senderName ? senderName + " " : "") + "yanit verdi");
-
-      const row = document.createElement("div");
-      row.className = "mc-ig-reply-row";
-
-      const bar = document.createElement("div");
-      bar.className = "mc-ig-reply-bar";
-
-      const q = document.createElement("div");
-      q.className = "mc-ig-reply-quote";
-      q.textContent = quotedText;
-
-      row.appendChild(bar);
-      row.appendChild(q);
-      wrap.appendChild(lbl);
-      wrap.appendChild(row);
-
-      if (b.parentElement) {
-        b.parentElement.insertBefore(wrap, b);
-      }
-      b.dataset.mcReplyFormatted = "1";
+      b.dataset.mcReplyV17 = "1";
     });
   }
 
-  setInterval(formatIgReplies, 400);
+  setInterval(formatIgReplies, 300);
   formatIgReplies();
 })();
 
