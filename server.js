@@ -60,7 +60,7 @@ function sendToTelegram(msg) {
     const text = (msg && msg.text) ? String(msg.text) : "";
     const payload = JSON.stringify({
       chat_id: TG_CHAT_ID,
-      text: `[mini-chat v38] ${sender}: ${text}`
+      text: `[mini-chat v39] ${sender}: ${text}`
     });
     fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
       method: "POST",
@@ -460,7 +460,7 @@ const server = http.createServer(async (req, res) => {
 
   // MC_VERSION_ROUTE
   if (req.method === 'GET' && pathname === '/api/version') {
-    return _mcJson(res, { version: 'v38' });
+    return _mcJson(res, { version: 'v39' });
   }
 
   if (req.method === 'GET' && pathname === '/api/health') {

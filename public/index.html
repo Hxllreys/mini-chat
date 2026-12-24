@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v38";
+  const LOCAL_VER = "v39";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -3054,6 +3054,97 @@ function renderMediaTokens() {
 })();
 </script>
 /* END_MC_V38_UNSEND */
+
+
+/* MC_V39_SYNC */
+<script>
+(function () {
+  if (window.__mcV39Sync) return;
+  window.__mcV39Sync = true;
+
+  function getBoxIds(box) {
+    const ids = [];
+    for (const a of ["data-id", "data-msg-id", "data-message-id", "data-cid", "id"]) {
+      const v = box.getAttribute && box.getAttribute(a);
+      if (v) ids.push(String(v).replace(/^msg-/, ""));
+    }
+    return ids;
+  }
+
+  function getBoxText(box) {
+    const clone = box.cloneNode(true);
+    clone.querySelectorAll(".time, .ts, .meta, .sender, .name, .ticks, .status, small").forEach(n => n.remove());
+    return (clone.innerText || clone.textContent || "").replace(/\b\d{1,2}:\d{2}\b/g, "").replace(/[✓✔]+/g, "").trim();
+  }
+
+  async function syncDeleted() {
+    try {
+      const res = await fetch("/api/messages", { cache: "no-store" });
+      if (!res.ok) return;
+      const serverMsgs = await res.json();
+      if (!Array.isArray(serverMsgs)) return;
+
+      const validIds = new Set();
+      const validTexts = new Set();
+      for (const m of serverMsgs) {
+        if (!m) continue;
+        if (m.id !== undefined && m.id !== null) validIds.add(String(m.id));
+        if (m.cid) validIds.add(String(m.cid));
+        if (m.text) validTexts.add(String(m.text).trim());
+      }
+
+      // Ekrandaki mesaj balonlarini kontrol et
+      const boxes = document.querySelectorAll("[data-id], [data-msg-id], [data-message-id], [data-cid], [id^='msg-'], .msg, .message, .bubble, .chat-msg");
+      const now = Date.now();
+      boxes.forEach(box => {
+        if (box.closest("#mcUnsendSheet, #mcPlusMenu, header, footer, form")) return;
+        if (!box.dataset.mcSeenAt) {
+          box.dataset.mcSeenAt = String(now);
+          return; // Yeni gonderilen mesajin sunucuya dusmesi icin 1 tur bekle
+        }
+        const ids = getBoxIds(box);
+        const txt = getBoxText(box);
+        const hasMedia = box.querySelector("img, audio, video, iframe");
+        if (!ids.length && !txt) return;
+
+        const idExists = ids.some(id => validIds.has(id));
+        const textExists = txt && validTexts.has(txt);
+
+        if (!idExists && !textExists && !hasMedia) {
+          box.remove();
+        }
+      });
+
+      // localStorage / sessionStorage icindeki silinmis mesajlari da temizle
+      for (const store of [localStorage, sessionStorage]) {
+        try {
+          for (let i = 0; i < store.length; i++) {
+            const k = store.key(i);
+            const raw = store.getItem(k);
+            if (!raw || raw[0] !== "[") continue;
+            const arr = JSON.parse(raw);
+            if (!Array.isArray(arr) || !arr.length || typeof arr[0] !== "object") continue;
+            if (!("text" in arr[0] || "sender" in arr[0])) continue;
+            const filtered = arr.filter(m => {
+              if (!m) return false;
+              const mid = String(m.id ?? "");
+              const cid = String(m.cid ?? "");
+              const mt = String(m.text ?? "").trim();
+              return validIds.has(mid) || validIds.has(cid) || (mt && validTexts.has(mt));
+            });
+            if (filtered.length !== arr.length) {
+              store.setItem(k, JSON.stringify(filtered));
+            }
+          }
+        } catch {}
+      }
+    } catch {}
+  }
+
+  setInterval(syncDeleted, 2000);
+})();
+</script>
+/* END_MC_V39_SYNC */
 
 </body>
 </html>
