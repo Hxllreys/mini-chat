@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v26";
+  const LOCAL_VER = "v27";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2272,7 +2272,29 @@
     fBtn.className = "mc-mbtn";
     fBtn.title = "Fotograf veya Video Yukle";
     fBtn.textContent = "📎";
-    fBtn.onclick = () => fileInput.click();
+    window.__mcOnNativeMedia = function(d) {
+      fBtn.textContent = "📎";
+      if (!d || !d.ok) {
+        if (d && d.error && d.error !== "cancel") alert("Yuklenemedi: " + d.error);
+        return;
+      }
+      const token = `[[MC_MEDIA|${d.id}|${d.kind}|${d.viewOnce ? 1 : 0}]]`;
+      input.value = token;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      const form = input.closest("form");
+      const sendBtn = document.querySelector("button[type='submit'], #sendBtn, .send-btn");
+      if (sendBtn) sendBtn.click();
+      else if (form) form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      if (viewOnceMode) { viewOnceMode = false; voBtn.classList.remove("active"); }
+    };
+    fBtn.onclick = () => {
+      if (window.MiniChatAndroid && typeof window.MiniChatAndroid.pickMedia === "function") {
+        fBtn.textContent = "⏳";
+        window.MiniChatAndroid.pickMedia(viewOnceMode ? 1 : 0);
+      } else {
+        fileInput.click();
+      }
+    };
 
     const voBtn = document.createElement("button");
     voBtn.type = "button";
