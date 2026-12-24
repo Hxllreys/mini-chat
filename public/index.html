@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v20";
+  const LOCAL_VER = "v21";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -1977,6 +1977,130 @@
         showToast("❌ Update testi basarisiz (Sunucu yanit vermedi)", "#ef4444");
       });
   });
+})();
+
+
+
+/* MC_V21_TICK_ENGINE */
+(function () {
+  const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
+  let receipts = {};
+
+  function getMe() {
+    const keys = ["mc_user", "username", "user", "mc_name", "name"];
+    for (const k of keys) {
+      const v = localStorage.getItem(k);
+      if (v && v.trim()) return v.trim().toLowerCase();
+    }
+    const btns = Array.from(document.querySelectorAll("header button, header .user, header .pill, .header-right button"));
+    const last = btns[btns.length - 1];
+    return last ? last.textContent.trim().toLowerCase() : "anon";
+  }
+
+  function getAllMsgNodes() {
+    return Array.from(document.querySelectorAll(".msg, .message, .bubble")).filter(el => el.querySelector(".meta, .time"));
+  }
+
+  function isMineNode(el) {
+    if (el.classList.contains("me") || el.classList.contains("mine") || el.classList.contains("own") || el.classList.contains("right") || el.classList.contains("sent")) return true;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && (r.left + r.width / 2) > (window.innerWidth * 0.52);
+  }
+
+  function applyTicks() {
+    const me = getMe();
+    let maxDel = 0;
+    let maxRead = 0;
+    for (const [u, info] of Object.entries(receipts)) {
+      if (u !== me && info) {
+        if ((info.delivered || 0) > maxDel) maxDel = info.delivered || 0;
+        if ((info.read || 0) > maxRead) maxRead = info.read || 0;
+      }
+    }
+
+    const nodes = getAllMsgNodes();
+    nodes.forEach((node, idx) => {
+      if (!isMineNode(node)) return;
+      const msgNum = Number(node.dataset.id) || (idx + 1);
+      const meta = node.querySelector(".meta, .time");
+      if (!meta) return;
+
+      let tickText = "✓";
+      let tickColor = "#8696a0"; // 1 gri tik (gitmedi / karsida internet yok)
+      if (maxRead >= msgNum) {
+        tickText = "✓✓";
+        tickColor = "#38bdf8"; // 2 mavi tik (sohbete girdi ve gordu)
+      } else if (maxDel >= msgNum) {
+        tickText = "✓✓";
+        tickColor = "#8696a0"; // 2 gri tik (gitti ama sohbeti acmadi)
+      }
+
+      let sp = meta.querySelector(".mc-v21-tick, .tick, .check, .status");
+      if (!sp) {
+        for (const child of Array.from(meta.childNodes)) {
+          if (child.nodeType === 3 && child.textContent.includes("✓")) {
+            const parts = child.textContent.split(/✓+/);
+            meta.insertBefore(document.createTextNode(parts[0]), child);
+            sp = document.createElement("span");
+            sp.className = "tick mc-v21-tick";
+            sp.style.marginLeft = "3px";
+            meta.insertBefore(sp, child);
+            child.remove();
+            break;
+          }
+        }
+      }
+      if (sp) {
+        sp.textContent = tickText;
+        sp.style.setProperty("color", tickColor, "important");
+      }
+    });
+  }
+
+  function sendReceipt(type) {
+    const nodes = getAllMsgNodes();
+    if (!nodes.length) return;
+    const last = nodes[nodes.length - 1];
+    const count = Number(last.dataset.id) || nodes.length;
+    fetch(BASE + "/api/receipt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user: getMe(), type: type, count: count })
+    }).then(r => r.json()).then(d => {
+      if (d && d.receipts) { receipts = d.receipts; applyTicks(); }
+    }).catch(() => {});
+  }
+
+  function pollReceipts() {
+    fetch(BASE + "/api/receipts?t=" + Date.now())
+      .then(r => r.json())
+      .then(d => {
+        if (d && d.receipts) {
+          receipts = d.receipts;
+          applyTicks();
+        }
+      }).catch(() => {});
+    if (document.visibilityState === "visible") {
+      sendReceipt("read");
+    } else {
+      sendReceipt("delivered");
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    sendReceipt(document.visibilityState === "visible" ? "read" : "delivered");
+  });
+  window.addEventListener("focus", () => sendReceipt("read"));
+
+  const obs = new MutationObserver(() => {
+    applyTicks();
+    if (document.visibilityState === "visible") sendReceipt("read");
+    else sendReceipt("delivered");
+  });
+  obs.observe(document.body, { childList: true, subtree: true });
+
+  setInterval(pollReceipts, 2500);
+  setTimeout(pollReceipts, 800);
 })();
 
 </script>

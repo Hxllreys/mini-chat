@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mini-chat-shell-v20';
+const CACHE_NAME = 'mini-chat-shell-v21';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {

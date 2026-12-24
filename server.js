@@ -323,9 +323,40 @@ const server = http.createServer(async (req, res) => {
     return _mcJson(res, { typing, reads: _mcReads, reacts: _mcReacts });
   }
 
+  // MC_V21_RECEIPT_ROUTES
+  global._mcReceipts = global._mcReceipts || {};
+  if (req.method === 'GET' && pathname === '/api/receipts') {
+    return _mcJson(res, { receipts: global._mcReceipts });
+  }
+  if (req.method === 'POST' && pathname === '/api/receipt') {
+    let body = '';
+    req.on('data', chunk => { body += chunk; if (body.length > 4096) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const d = JSON.parse(body || '{}');
+        const u = String(d.user || '').trim().toLowerCase();
+        const cnt = Number(d.count) || 0;
+        if (u) {
+          const cur = global._mcReceipts[u] || { delivered: 0, read: 0, ts: 0 };
+          if (d.type === 'delivered' && cnt > cur.delivered) cur.delivered = cnt;
+          if (d.type === 'read') {
+            if (cnt > cur.delivered) cur.delivered = cnt;
+            if (cnt > cur.read) cur.read = cnt;
+          }
+          cur.ts = Date.now();
+          global._mcReceipts[u] = cur;
+        }
+        return _mcJson(res, { ok: true, receipts: global._mcReceipts });
+      } catch (e) {
+        return _mcJson(res, { ok: false });
+      }
+    });
+    return;
+  }
+
   // MC_VERSION_ROUTE
   if (req.method === 'GET' && pathname === '/api/version') {
-    return _mcJson(res, { version: 'v20' });
+    return _mcJson(res, { version: 'v21' });
   }
 
   if (req.method === 'GET' && pathname === '/api/health') {
