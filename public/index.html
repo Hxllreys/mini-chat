@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v32";
+  const LOCAL_VER = "v33";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2792,6 +2792,34 @@ function renderMediaTokens() {
 })();
 </script>
 /* END_MC_V31_PLUS_MENU */
+
+
+<script>
+(function () {
+  if (window.__mcAudioCardInit) return;
+  window.__mcAudioCardInit = true;
+
+  function upgradeAudioItems() {
+    document.querySelectorAll("img").forEach(img => {
+      const src = img.getAttribute("src") || "";
+      if (src.includes("audio") || src.endsWith(".m4a") || src.endsWith(".mp4") || src.endsWith(".ogg") || src.endsWith(".webm")) {
+        if (img.dataset.mcUpgraded) return;
+        img.dataset.mcUpgraded = "1";
+        const audio = document.createElement("audio");
+        audio.controls = true;
+        audio.preload = "metadata";
+        audio.src = src;
+        audio.style.maxWidth = "240px";
+        img.replaceWith(audio);
+      }
+    });
+  }
+
+  const obs = new MutationObserver(upgradeAudioItems);
+  obs.observe(document.body, { childList: true, subtree: true });
+  setTimeout(upgradeAudioItems, 300);
+})();
+</script>
 
 </body>
 </html>
