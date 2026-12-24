@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v22";
+  const LOCAL_VER = "v23";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2080,6 +2080,80 @@
 
   setInterval(pollReceipts, 2500);
   setTimeout(pollReceipts, 600);
+})();
+
+
+
+/* MC_V23_NOTIFY_ENGINE */
+(function () {
+  let ready = false;
+  let lastIncomingCount = 0;
+
+  function getIncomingNodes() {
+    const all = Array.from(document.querySelectorAll(".msg, .message, .bubble"));
+    return all.filter(el => {
+      if (el.classList.contains("me") || el.classList.contains("mine") || el.classList.contains("own") || el.classList.contains("right") || el.classList.contains("sent")) return false;
+      if (el.querySelector("span.tick")) return false;
+      return true;
+    });
+  }
+
+  function fireNotification() {
+    const title = "Mini Chat";
+    const body = "Bildiriminiz var";
+
+    // 1) APK koprusu varsa dogrudan Android bildirimi at
+    if (window.MiniChatAndroid && typeof window.MiniChatAndroid.notify === "function") {
+      try { window.MiniChatAndroid.notify(title, body); return; } catch (e) {}
+    }
+
+    // 2) Tarayici / PWA bildirimi
+    if ("Notification" in window && Notification.permission === "granted") {
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(reg => {
+          reg.showNotification(title, { body: body, tag: "minichat-msg", renotify: true });
+        }).catch(() => {
+          try { new Notification(title, { body: body }); } catch (e) {}
+        });
+      } else {
+        try { new Notification(title, { body: body }); } catch (e) {}
+      }
+    }
+  }
+
+  // Zil butonuna basinca bildirim izni iste
+  const soundBtn = document.getElementById("mcSoundBtn");
+  if (soundBtn) {
+    soundBtn.addEventListener("click", () => {
+      if ("Notification" in window && Notification.permission === "default") {
+        Notification.requestPermission().catch(() => {});
+      }
+    });
+  }
+
+  // Ilk yuklemedeki eski mesajlar icin bildirim atma, 3 sn sonra aktif ol
+  setTimeout(() => {
+    lastIncomingCount = getIncomingNodes().length;
+    ready = true;
+  }, 3000);
+
+  const obs = new MutationObserver(() => {
+    const cnt = getIncomingNodes().length;
+    if (!ready) {
+      lastIncomingCount = cnt;
+      return;
+    }
+    if (cnt > lastIncomingCount) {
+      lastIncomingCount = cnt;
+      // Sohbet acik degilse veya arka plandaysa bildirimi gonder
+      if (document.visibilityState !== "visible" || !document.hasFocus()) {
+        fireNotification();
+      }
+    } else if (cnt < lastIncomingCount) {
+      lastIncomingCount = cnt;
+    }
+  });
+  obs.observe(document.body, { childList: true, subtree: true });
 })();
 
 </script>
