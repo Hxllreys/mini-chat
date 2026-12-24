@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v24";
+  const LOCAL_VER = "v25";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2192,6 +2192,209 @@
     }
     Promise.all(tasks).finally(() => setTimeout(doReload, 250));
   }, true);
+})();
+
+
+
+/* MC_V25_MEDIA_UI */
+(function () {
+  const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
+  let viewOnceMode = false;
+  const openedLocal = new Set(JSON.parse(localStorage.getItem("mc_opened_media") || "[]"));
+
+  function saveOpened(id) {
+    openedLocal.add(id);
+    try { localStorage.setItem("mc_opened_media", JSON.stringify(Array.from(openedLocal).slice(-200))); } catch (e) {}
+  }
+
+  // Stil ekle
+  const st = document.createElement("style");
+  st.textContent = `
+    .mc-media-tools { display:flex; align-items:center; gap:6px; margin-right:6px; }
+    .mc-mbtn { background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:50%; width:36px; height:36px; font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+    .mc-mbtn.active { background:#0ea5e9; color:#fff; border-color:#38bdf8; box-shadow:0 0 8px rgba(56,189,248,0.6); }
+    .mc-media-img { max-width:220px; max-height:280px; border-radius:10px; display:block; margin-top:4px; cursor:pointer; }
+    .mc-media-vid { max-width:230px; max-height:280px; border-radius:10px; display:block; margin-top:4px; background:#000; }
+    .mc-vo-btn { display:inline-flex; align-items:center; gap:8px; background:#1e293b; color:#38bdf8; border:1px solid #38bdf8; border-radius:12px; padding:8px 12px; font-size:13px; font-weight:600; cursor:pointer; margin-top:4px; }
+    .mc-vo-btn.opened { background:#111827; color:#64748b; border-color:#334155; cursor:default; }
+    #mcLightbox { position:fixed; inset:0; background:rgba(0,0,0,0.95); z-index:99999; display:none; flex-direction:column; align-items:center; justify-content:center; padding:16px; }
+    #mcLightbox img, #mcLightbox video { max-width:95vw; max-height:82vh; border-radius:10px; }
+    #mcLbClose { position:absolute; top:16px; right:16px; background:#ef4444; color:#fff; border:none; border-radius:50%; width:40px; height:40px; font-size:20px; cursor:pointer; }
+    #mcLbNote { color:#38bdf8; font-size:13px; margin-top:12px; }
+  `;
+  document.head.appendChild(st);
+
+  // Tam ekran goruntuleyici (Lightbox)
+  const lb = document.createElement("div");
+  lb.id = "mcLightbox";
+  lb.innerHTML = '<button id="mcLbClose">✕</button><div id="mcLbContent"></div><div id="mcLbNote"></div>';
+  document.body.appendChild(lb);
+  const lbContent = lb.querySelector("#mcLbContent");
+  const lbNote = lb.querySelector("#mcLbNote");
+  lb.querySelector("#mcLbClose").onclick = () => {
+    lb.style.display = "none";
+    lbContent.innerHTML = "";
+  };
+
+  function openLightbox(url, kind, isViewOnce) {
+    lbContent.innerHTML = "";
+    if (kind === "video") {
+      const v = document.createElement("video");
+      v.src = url; v.controls = true; v.autoplay = true; v.playsInline = true;
+      lbContent.appendChild(v);
+    } else {
+      const im = document.createElement("img");
+      im.src = url;
+      lbContent.appendChild(im);
+    }
+    lbNote.textContent = isViewOnce ? "🔒 Tek gonderimlik — kapattiginda silinir" : "";
+    lb.style.display = "flex";
+  }
+
+  // Girdi cubuguna 📎 ve 1️⃣ butonlarini yerlestir
+  function mountButtons() {
+    if (document.getElementById("mcFileBtn")) return;
+    const input = document.querySelector("input[type='text'], textarea, #msgInput, #messageInput");
+    if (!input || !input.parentElement) return;
+
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = "image/*,video/*";
+    fileInput.style.display = "none";
+    document.body.appendChild(fileInput);
+
+    const wrap = document.createElement("div");
+    wrap.className = "mc-media-tools";
+
+    const fBtn = document.createElement("button");
+    fBtn.type = "button";
+    fBtn.id = "mcFileBtn";
+    fBtn.className = "mc-mbtn";
+    fBtn.title = "Fotograf veya Video Yukle";
+    fBtn.textContent = "📎";
+    fBtn.onclick = () => fileInput.click();
+
+    const voBtn = document.createElement("button");
+    voBtn.type = "button";
+    voBtn.id = "mcVoBtn";
+    voBtn.className = "mc-mbtn";
+    voBtn.title = "Tek Gonderimlik Mod (Ac/Kapa)";
+    voBtn.textContent = "1️⃣";
+    voBtn.onclick = () => {
+      viewOnceMode = !viewOnceMode;
+      voBtn.classList.toggle("active", viewOnceMode);
+    };
+
+    wrap.appendChild(fBtn);
+    wrap.appendChild(voBtn);
+    input.parentElement.insertBefore(wrap, input);
+
+    fileInput.onchange = () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = "";
+      if (!file) return;
+      if (file.size > 24 * 1024 * 1024) {
+        alert("Dosya cok buyuk (En fazla 24 MB).");
+        return;
+      }
+      fBtn.textContent = "⏳";
+      const reader = new FileReader();
+      reader.onload = () => {
+        fetch(BASE + "/api/media", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dataUrl: reader.result, mime: file.type, viewOnce: viewOnceMode })
+        })
+        .then(r => r.json())
+        .then(d => {
+          fBtn.textContent = "📎";
+          if (!d || !d.ok) { alert("Yuklenemedi: " + (d && d.error || "Hata")); return; }
+          const token = `[[MC_MEDIA|${d.id}|${d.kind}|${d.viewOnce ? 1 : 0}]]`;
+          input.value = token;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          const form = input.closest("form");
+          const sendBtn = document.querySelector("button[type='submit'], #sendBtn, .send-btn");
+          if (sendBtn) sendBtn.click();
+          else if (form) form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+          // Tek gonderimlik gonderildikten sonra modu sifirla
+          if (viewOnceMode) { viewOnceMode = false; voBtn.classList.remove("active"); }
+        })
+        .catch(() => { fBtn.textContent = "📎"; alert("Baglanti hatasi!"); });
+      };
+      reader.readAsDataURL(file);
+    };
+  }
+
+  // Mesajlardaki [[MC_MEDIA|id|kind|vo]] etiketlerini gorsele/butona cevir
+  function renderMediaTokens() {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeValue && n.nodeValue.includes("[[MC_MEDIA|")) nodes.push(n);
+    }
+    nodes.forEach(textNode => {
+      const m = textNode.nodeValue.match(/\[\[MC_MEDIA\|([^|]+)\|(image|video)\|(0|1)\]\]/);
+      if (!m) return;
+      const [_, id, kind, vo] = m;
+      const url = BASE + "/api/media/" + id;
+      const box = document.createElement("div");
+
+      if (vo === "0") {
+        if (kind === "video") {
+          const v = document.createElement("video");
+          v.className = "mc-media-vid";
+          v.src = url; v.controls = true; v.playsInline = true;
+          box.appendChild(v);
+        } else {
+          const im = document.createElement("img");
+          im.className = "mc-media-img";
+          im.src = url;
+          im.onclick = () => openLightbox(url, "image", false);
+          box.appendChild(im);
+        }
+      } else {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "mc-vo-btn";
+        const label = kind === "video" ? "Video" : "Fotograf";
+
+        if (openedLocal.has(id)) {
+          btn.classList.add("opened");
+          btn.textContent = "⭕ Acildi";
+        } else {
+          btn.textContent = "🔒 Tek gonderimlik " + label;
+          btn.onclick = () => {
+            if (btn.classList.contains("opened")) return;
+            fetch(url).then(res => {
+              if (!res.ok) {
+                saveOpened(id);
+                btn.classList.add("opened");
+                btn.textContent = "⭕ Acildi";
+                return null;
+              }
+              return res.blob();
+            }).then(blob => {
+              if (!blob) return;
+              const objUrl = URL.createObjectURL(blob);
+              openLightbox(objUrl, kind, true);
+              saveOpened(id);
+              btn.classList.add("opened");
+              btn.textContent = "⭕ Acildi";
+              fetch(BASE + "/api/media/" + id + "/open", { method: "POST" }).catch(() => {});
+            }).catch(() => {});
+          };
+        }
+        box.appendChild(btn);
+      }
+
+      if (textNode.parentNode) textNode.parentNode.replaceChild(box, textNode);
+    });
+  }
+
+  const obs = new MutationObserver(() => { mountButtons(); renderMediaTokens(); });
+  obs.observe(document.body, { childList: true, subtree: true });
+  setTimeout(() => { mountButtons(); renderMediaTokens(); }, 800);
 })();
 
 </script>

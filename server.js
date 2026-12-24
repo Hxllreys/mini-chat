@@ -356,7 +356,7 @@ const server = http.createServer(async (req, res) => {
 
   // MC_VERSION_ROUTE
   if (req.method === 'GET' && pathname === '/api/version') {
-    return _mcJson(res, { version: 'v24' });
+    return _mcJson(res, { version: 'v25' });
   }
 
   if (req.method === 'GET' && pathname === '/api/health') {
@@ -440,6 +440,63 @@ const server = http.createServer(async (req, res) => {
 
 // --- Baslatma & Guvenli Kapanis ---
 loadMessages();
+
+
+/* MC_V25_MEDIA_API */
+const mcMediaStore = new Map();
+
+app.post('/api/media', (req, res) => {
+  try {
+    const { dataUrl, mime, viewOnce } = req.body || {};
+    if (!dataUrl || typeof dataUrl !== 'string') {
+      return res.status(400).json({ ok: false, error: 'Dosya bos' });
+    }
+    const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+    if (!match) return res.status(400).json({ ok: false, error: 'Gecersiz format' });
+    const realMime = mime || match[1];
+    const buf = Buffer.from(match[2], 'base64');
+    if (buf.length > 25 * 1024 * 1024) {
+      return res.status(413).json({ ok: false, error: 'Dosya 25MB uzerinde' });
+    }
+    const id = Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    mcMediaStore.set(id, { buf, mime: realMime, viewOnce: !!viewOnce, opened: false, ts: Date.now() });
+    // Bellek sismesini onle (en fazla 150 medya tut)
+    if (mcMediaStore.size > 150) {
+      const oldestKey = mcMediaStore.keys().next().value;
+      mcMediaStore.delete(oldestKey);
+    }
+    const kind = realMime.startsWith('video/') ? 'video' : 'image';
+    res.json({ ok: true, id, kind, viewOnce: !!viewOnce });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: 'Yukleme hatasi' });
+  }
+});
+
+app.get('/api/media/:id/status', (req, res) => {
+  const item = mcMediaStore.get(req.params.id);
+  if (!item) return res.json({ exists: false, opened: true });
+  res.json({ exists: true, opened: !!item.opened, viewOnce: !!item.viewOnce });
+});
+
+app.get('/api/media/:id', (req, res) => {
+  const item = mcMediaStore.get(req.params.id);
+  if (!item || (item.viewOnce && item.opened) || !item.buf) {
+    return res.status(410).json({ ok: false, error: 'Acildi veya suresi doldu' });
+  }
+  res.setHeader('Content-Type', item.mime);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(item.buf);
+});
+
+app.post('/api/media/:id/open', (req, res) => {
+  const item = mcMediaStore.get(req.params.id);
+  if (item && item.viewOnce) {
+    item.opened = true;
+    item.buf = null;
+  }
+  res.json({ ok: true });
+});
+/* END_MC_V25_MEDIA_API */
 
 server.listen(PORT, HOST, () => {
   console.log(`Mini Chat sunucusu calisiyor: http://localhost:${PORT}`);
