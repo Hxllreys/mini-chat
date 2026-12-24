@@ -2909,22 +2909,24 @@ function renderMediaTokens() {
 </script>
 
 
+
+
 /* MC_V35_UNSEND */
 <script>
 (function () {
-  if (window.__mcV35UnsendInit) return;
-  window.__mcV35UnsendInit = true;
+  if (window.__mcV35UnsendV2) return;
+  window.__mcV35UnsendV2 = true;
 
   const style = document.createElement("style");
   style.textContent = `
     #mcUnsendSheet {
       position: fixed;
       inset: 0;
-      z-index: 10000;
+      z-index: 2147483647;
       display: none;
       align-items: flex-end;
       justify-content: center;
-      background: rgba(0,0,0,0.55);
+      background: rgba(0,0,0,0.62);
     }
     #mcUnsendCard {
       width: 100%;
@@ -2932,7 +2934,7 @@ function renderMediaTokens() {
       background: #141821;
       border-top-left-radius: 16px;
       border-top-right-radius: 16px;
-      border: 1px solid rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.14);
       padding: 12px;
       display: flex;
       flex-direction: column;
@@ -2942,7 +2944,7 @@ function renderMediaTokens() {
       width: 100%;
       border: 0;
       border-radius: 12px;
-      padding: 12px;
+      padding: 13px;
       font-size: 14px;
       color: #fff;
       background: #1f2635;
@@ -2951,6 +2953,12 @@ function renderMediaTokens() {
     #mcUnsendCard button.danger {
       background: #b91c1c;
       font-weight: 600;
+    }
+    .mc-longpress-target,
+    .mc-longpress-target * {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
   `;
   document.head.appendChild(style);
@@ -2965,65 +2973,94 @@ function renderMediaTokens() {
   `;
   document.body.appendChild(sheet);
 
-  let activeTarget = null;
-  let pressTimer = null;
+  let activeBox = null;
+  let timer = null;
+  let startX = 0;
+  let startY = 0;
 
-  function extractMsgId(el) {
-    const holder = el.closest("[data-id], [data-msg-id], [data-message-id], [id^='msg-']");
-    if (!holder) return null;
-    return holder.getAttribute("data-id") ||
-           holder.getAttribute("data-msg-id") ||
-           holder.getAttribute("data-message-id") ||
-           (holder.id && holder.id.startsWith("msg-") ? holder.id.slice(4) : null);
+  function findMessageBox(el) {
+    if (!el || el === document.body || el === document.documentElement) return null;
+    if (el.closest("#mcUnsendSheet, #mcPlusMenu")) return null;
+
+    const candidate = el.closest(
+      "[data-id], [data-msg-id], [data-message-id], [id^='msg-'], .msg, .message, .bubble, .chat-msg, .row"
+    );
+    let box = candidate;
+    if (!box) {
+      const media = el.closest("audio, video, img, .mc-vo-btn, .mc-loc-card");
+      if (!media) return null;
+      let cur = media.parentElement;
+      for (let i = 0; i < 4 && cur && cur !== document.body; i++) {
+        if (cur.getBoundingClientRect().height >= 36) {
+          box = cur;
+          break;
+        }
+        cur = cur.parentElement;
+      }
+      if (!box) box = media;
+    }
+
+    const txt = (box.innerText || box.textContent || "").toLowerCase();
+    const hasMedia = !!(
+      box.querySelector("audio, video, img, .mc-vo-btn, .mc-loc-card, iframe") ||
+      txt.includes("acildi") ||
+      txt.includes("tek gonderimlik") ||
+      txt.includes("konum")
+    );
+    return hasMedia ? box : null;
   }
 
-  function isTargetMedia(el) {
-    const box = el.closest(".msg, .message, .bubble, [data-id], [data-msg-id]") || el;
-    if (!box || box === document.body) return null;
-    if (box.querySelector("audio, video, img, .mc-vo-btn, .mc-loc-card") || box.textContent.includes("Tek gonderimlik")) {
-      return box;
-    }
-    return null;
+  function tagTargets() {
+    document.querySelectorAll("audio, video, img, .mc-vo-btn, .mc-loc-card").forEach(el => {
+      const box = findMessageBox(el);
+      if (box) box.classList.add("mc-longpress-target");
+    });
   }
 
   function openSheet(box) {
-    activeTarget = box;
+    activeBox = box;
     sheet.style.display = "flex";
   }
 
   function closeSheet() {
     sheet.style.display = "none";
-    activeTarget = null;
+    activeBox = null;
   }
 
   document.getElementById("mcCancelUnsendBtn").onclick = closeSheet;
   sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
 
   document.getElementById("mcUnsendBtn").onclick = async () => {
-    if (!activeTarget) return;
-    const box = activeTarget;
-    const msgId = extractMsgId(box);
+    if (!activeBox) return;
+    const box = activeBox;
+    const msgId =
+      box.getAttribute("data-id") ||
+      box.getAttribute("data-msg-id") ||
+      box.getAttribute("data-message-id") ||
+      (box.id && box.id.startsWith("msg-") ? box.id.slice(4) : null);
 
-    // Oynatiliyorsa durdur
     box.querySelectorAll("audio, video").forEach(m => {
       try { m.pause(); m.removeAttribute("src"); m.load(); } catch (e) {}
     });
 
     if (msgId) {
-      const endpoints = [
-        `/api/messages/${encodeURIComponent(msgId)}`,
-        `/api/delete-message`,
-        `/api/unsend`
+      const calls = [
+        fetch(`/api/messages/${encodeURIComponent(msgId)}`, { method: "DELETE" }),
+        fetch("/api/delete-message", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: msgId, messageId: msgId })
+        }),
+        fetch("/api/unsend", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: msgId, messageId: msgId })
+        })
       ];
-      for (const url of endpoints) {
+      for (const pCall of calls) {
         try {
-          const isDeletePath = url.includes("/api/messages/");
-          const res = await fetch(url, {
-            method: isDeletePath ? "DELETE" : "POST",
-            headers: { "Content-Type": "application/json" },
-            body: isDeletePath ? undefined : JSON.stringify({ id: msgId, messageId: msgId })
-          });
-          if (res.ok) break;
+          const r = await pCall;
+          if (r && r.ok) break;
         } catch (e) {}
       }
       if (window.socket && typeof window.socket.emit === "function") {
@@ -3037,21 +3074,42 @@ function renderMediaTokens() {
   };
 
   document.addEventListener("touchstart", (e) => {
-    const box = isTargetMedia(e.target);
+    if (!e.touches || !e.touches.length) return;
+    const box = findMessageBox(e.target);
     if (!box) return;
-    clearTimeout(pressTimer);
-    pressTimer = setTimeout(() => openSheet(box), 550);
-  }, { passive: true });
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    clearTimeout(timer);
+    timer = setTimeout(() => openSheet(box), 420);
+  }, { passive: true, capture: true });
 
-  document.addEventListener("touchend", () => clearTimeout(pressTimer), { passive: true });
-  document.addEventListener("touchmove", () => clearTimeout(pressTimer), { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!timer || !e.touches || !e.touches.length) return;
+    const dx = Math.abs(e.touches[0].clientX - startX);
+    const dy = Math.abs(e.touches[0].clientY - startY);
+    if (dx > 12 || dy > 12) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  }, { passive: true, capture: true });
+
+  const clearPress = () => { clearTimeout(timer); timer = null; };
+  document.addEventListener("touchend", clearPress, { passive: true, capture: true });
+  document.addEventListener("touchcancel", clearPress, { passive: true, capture: true });
 
   document.addEventListener("contextmenu", (e) => {
-    const box = isTargetMedia(e.target);
+    const box = findMessageBox(e.target);
     if (!box) return;
     e.preventDefault();
     openSheet(box);
+  }, true);
+
+  const obs = new MutationObserver(() => {
+    clearTimeout(window.__mcLpDeb);
+    window.__mcLpDeb = setTimeout(tagTargets, 200);
   });
+  obs.observe(document.body, { childList: true, subtree: true });
+  setTimeout(tagTargets, 300);
 })();
 </script>
 /* END_MC_V35_UNSEND */
