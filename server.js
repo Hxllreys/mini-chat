@@ -49,38 +49,6 @@ setTimeout(pruneOldMessages, 5000); // acilistan 5 sn sonra ilk kontrol
 // --- Bellek Ici Durum + Atomik JSON Kaydi ---
 let messages = [];
 
-const DELETED_FILE = path.join(DATA_DIR, 'deleted_messages.json');
-let deletedMessageIds = new Set();
-try {
-  if (fs.existsSync(DELETED_FILE)) {
-    const arr = JSON.parse(fs.readFileSync(DELETED_FILE, 'utf8'));
-    if (Array.isArray(arr)) deletedMessageIds = new Set(arr.map(String));
-  }
-} catch {}
-function saveDeletedIdsSync() {
-  try {
-    const tmp = DELETED_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify([...deletedMessageIds].slice(-2000)), 'utf8');
-    fs.renameSync(tmp, DELETED_FILE);
-  } catch {}
-}
-function markMessageDeleted(id) {
-  const key = String(id || '').trim();
-  if (!key) return false;
-  deletedMessageIds.add(key);
-  const before = messages.length;
-  messages = messages.filter(m => {
-    if (!m) return false;
-    const mid = String(m.id ?? m.msgId ?? '');
-    const cid = String(m.cid ?? '');
-    return mid !== key && cid !== key;
-  });
-  saveDeletedIdsSync();
-  if (messages.length !== before && typeof saveMessagesSync === 'function') {
-    saveMessagesSync();
-  }
-  return true;
-}
 
 let nextId = 1;
 const clientIdMap = new Map(); // cid -> message (tekrar gonderimde cift kaydi onler)
@@ -500,7 +468,6 @@ const server = http.createServer(async (req, res) => {
     if (afterId <= 0) {
       // Ilk acilista son `limit` mesaji don
       result = messages.slice(-limit);
-      result = result.filter(m => m && !deletedMessageIds.has(String(m.id ?? '')) && !deletedMessageIds.has(String(m.cid ?? '')));
     } else {
       // Sadece after_id'den buyuk mesajlar
       result = [];
@@ -523,28 +490,6 @@ const server = http.createServer(async (req, res) => {
   }
 
   // 3. Yeni mesaj gonder (cid ile cift kayit korumali)
-  if ((req.method === 'POST' && pathname === '/api/unsend') || (req.method === 'DELETE' && (pathname.startsWith('/api/messages/') || pathname.startsWith('/messages/')))) {
-    let rawBody = '';
-    req.on('data', chunk => { rawBody += chunk; });
-    req.on('end', () => {
-      let ids = [];
-      if (req.method === 'DELETE') {
-        ids.push(decodeURIComponent(pathname.split('/').pop() || '').trim());
-      } else {
-        try {
-          const parsed = JSON.parse(rawBody || '{}');
-          for (const v of [parsed.id, parsed.messageId, parsed.cid, ...(Array.isArray(parsed.ids) ? parsed.ids : [])]) {
-            if (v !== undefined && v !== null && String(v).trim()) ids.push(String(v).trim());
-          }
-        } catch {}
-      }
-      ids = [...new Set(ids.filter(Boolean))];
-      if (!ids.length) return sendJson(req, res, 400, { ok: false, error: 'missing id' });
-      for (const id of ids) markMessageDeleted(id);
-      return sendJson(req, res, 200, { ok: true, ids });
-    });
-    return;
-  }
   if (req.method === 'POST' && (pathname === '/api/messages' || pathname === '/messages')) {
     try {
       const body = await readJsonBody(req);
