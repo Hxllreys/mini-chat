@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v28";
+  const LOCAL_VER = "v29";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2231,12 +2231,19 @@
   document.body.appendChild(lb);
   const lbContent = lb.querySelector("#mcLbContent");
   const lbNote = lb.querySelector("#mcLbNote");
-  lb.querySelector("#mcLbClose").onclick = () => {
+  let lbTimer = null;
+  function closeLightbox() {
+    if (lbTimer) { clearInterval(lbTimer); lbTimer = null; }
     lb.style.display = "none";
     lbContent.innerHTML = "";
-  };
+    if (window.MiniChatAndroid && typeof window.MiniChatAndroid.setSecure === "function") {
+      window.MiniChatAndroid.setSecure(false);
+    }
+  }
+  lb.querySelector("#mcLbClose").onclick = closeLightbox;
 
   function openLightbox(url, kind, isViewOnce) {
+    if (lbTimer) { clearInterval(lbTimer); lbTimer = null; }
     lbContent.innerHTML = "";
     if (kind === "video") {
       const v = document.createElement("video");
@@ -2247,7 +2254,23 @@
       im.src = url;
       lbContent.appendChild(im);
     }
-    lbNote.textContent = isViewOnce ? "🔒 Tek gonderimlik — kapattiginda silinir" : "";
+    if (isViewOnce) {
+      if (window.MiniChatAndroid && typeof window.MiniChatAndroid.setSecure === "function") {
+        window.MiniChatAndroid.setSecure(true);
+      }
+      let left = 10;
+      lbNote.textContent = "🔒 Tek gonderimlik — " + left + " sn sonra kapanacak (Ekran kaydi engelli)";
+      lbTimer = setInterval(() => {
+        left--;
+        if (left <= 0) {
+          closeLightbox();
+        } else {
+          lbNote.textContent = "🔒 Tek gonderimlik — " + left + " sn sonra kapanacak (Ekran kaydi engelli)";
+        }
+      }, 1000);
+    } else {
+      lbNote.textContent = "";
+    }
     lb.style.display = "flex";
   }
 
@@ -2341,6 +2364,42 @@
 
     wrap.appendChild(fBtn);
     wrap.appendChild(cBtn);
+    
+    window.__mcOnNativeLocation = function(lat, lng, err) {
+      const lbBtn = document.getElementById("mcLocBtn");
+      if (lbBtn) lbBtn.textContent = "📍";
+      if (err) { alert("Konum alinamadi: " + err); return; }
+      const token = `[[MC_LOC|${lat}|${lng}]]`;
+      input.value = token;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      const form = input.closest("form");
+      const sendBtn = document.querySelector("button[type='submit'], #sendBtn, .send-btn");
+      if (sendBtn) sendBtn.click();
+      else if (form) form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    };
+
+    const lBtn = document.createElement("button");
+    lBtn.type = "button";
+    lBtn.id = "mcLocBtn";
+    lBtn.className = "mc-mbtn";
+    lBtn.title = "Konum Paylas";
+    lBtn.textContent = "📍";
+    lBtn.onclick = () => {
+      lBtn.textContent = "⏳";
+      if (window.MiniChatAndroid && typeof window.MiniChatAndroid.shareLocation === "function") {
+        window.MiniChatAndroid.shareLocation();
+      } else if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          pos => window.__mcOnNativeLocation(pos.coords.latitude, pos.coords.longitude, null),
+          () => window.__mcOnNativeLocation(0, 0, "Konum izni reddedildi")
+        );
+      } else {
+        lBtn.textContent = "📍";
+        alert("Konum desteklenmiyor");
+      }
+    };
+
+    wrap.appendChild(lBtn);
     wrap.appendChild(voBtn);
     input.parentElement.insertBefore(wrap, input);
 
