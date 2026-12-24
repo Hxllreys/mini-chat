@@ -2908,5 +2908,153 @@ function renderMediaTokens() {
 })();
 </script>
 
+
+/* MC_V35_UNSEND */
+<script>
+(function () {
+  if (window.__mcV35UnsendInit) return;
+  window.__mcV35UnsendInit = true;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    #mcUnsendSheet {
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      background: rgba(0,0,0,0.55);
+    }
+    #mcUnsendCard {
+      width: 100%;
+      max-width: 440px;
+      background: #141821;
+      border-top-left-radius: 16px;
+      border-top-right-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.12);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    #mcUnsendCard button {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 14px;
+      color: #fff;
+      background: #1f2635;
+      cursor: pointer;
+    }
+    #mcUnsendCard button.danger {
+      background: #b91c1c;
+      font-weight: 600;
+    }
+  `;
+  document.head.appendChild(style);
+
+  const sheet = document.createElement("div");
+  sheet.id = "mcUnsendSheet";
+  sheet.innerHTML = `
+    <div id="mcUnsendCard">
+      <button type="button" class="danger" id="mcUnsendBtn">Gonderimi Geri Al ve Sil</button>
+      <button type="button" id="mcCancelUnsendBtn">Vazgec</button>
+    </div>
+  `;
+  document.body.appendChild(sheet);
+
+  let activeTarget = null;
+  let pressTimer = null;
+
+  function extractMsgId(el) {
+    const holder = el.closest("[data-id], [data-msg-id], [data-message-id], [id^='msg-']");
+    if (!holder) return null;
+    return holder.getAttribute("data-id") ||
+           holder.getAttribute("data-msg-id") ||
+           holder.getAttribute("data-message-id") ||
+           (holder.id && holder.id.startsWith("msg-") ? holder.id.slice(4) : null);
+  }
+
+  function isTargetMedia(el) {
+    const box = el.closest(".msg, .message, .bubble, [data-id], [data-msg-id]") || el;
+    if (!box || box === document.body) return null;
+    if (box.querySelector("audio, video, img, .mc-vo-btn, .mc-loc-card") || box.textContent.includes("Tek gonderimlik")) {
+      return box;
+    }
+    return null;
+  }
+
+  function openSheet(box) {
+    activeTarget = box;
+    sheet.style.display = "flex";
+  }
+
+  function closeSheet() {
+    sheet.style.display = "none";
+    activeTarget = null;
+  }
+
+  document.getElementById("mcCancelUnsendBtn").onclick = closeSheet;
+  sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
+
+  document.getElementById("mcUnsendBtn").onclick = async () => {
+    if (!activeTarget) return;
+    const box = activeTarget;
+    const msgId = extractMsgId(box);
+
+    // Oynatiliyorsa durdur
+    box.querySelectorAll("audio, video").forEach(m => {
+      try { m.pause(); m.removeAttribute("src"); m.load(); } catch (e) {}
+    });
+
+    if (msgId) {
+      const endpoints = [
+        `/api/messages/${encodeURIComponent(msgId)}`,
+        `/api/delete-message`,
+        `/api/unsend`
+      ];
+      for (const url of endpoints) {
+        try {
+          const isDeletePath = url.includes("/api/messages/");
+          const res = await fetch(url, {
+            method: isDeletePath ? "DELETE" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body: isDeletePath ? undefined : JSON.stringify({ id: msgId, messageId: msgId })
+          });
+          if (res.ok) break;
+        } catch (e) {}
+      }
+      if (window.socket && typeof window.socket.emit === "function") {
+        try { window.socket.emit("delete_message", { id: msgId }); } catch (e) {}
+        try { window.socket.emit("unsend_message", { id: msgId }); } catch (e) {}
+      }
+    }
+
+    box.remove();
+    closeSheet();
+  };
+
+  document.addEventListener("touchstart", (e) => {
+    const box = isTargetMedia(e.target);
+    if (!box) return;
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => openSheet(box), 550);
+  }, { passive: true });
+
+  document.addEventListener("touchend", () => clearTimeout(pressTimer), { passive: true });
+  document.addEventListener("touchmove", () => clearTimeout(pressTimer), { passive: true });
+
+  document.addEventListener("contextmenu", (e) => {
+    const box = isTargetMedia(e.target);
+    if (!box) return;
+    e.preventDefault();
+    openSheet(box);
+  });
+})();
+</script>
+/* END_MC_V35_UNSEND */
+
 </body>
 </html>
