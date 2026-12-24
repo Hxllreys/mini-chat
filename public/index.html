@@ -2938,10 +2938,12 @@ function renderMediaTokens() {
     window.__mcFetchFiltered = true;
     const origFetch = window.fetch.bind(window);
     window.fetch = async function (input, init) {
+      const method = (init && init.method) || (typeof input === "object" && input && input.method) || "GET";
       const res = await origFetch(input, init);
       try {
+        if (String(method).toUpperCase() !== "GET") return res;
         const url = typeof input === "string" ? input : (input && input.url) || "";
-        if (url.includes("/api/messages") && (!init || (init.method || "GET").toUpperCase() === "GET")) {
+        if (url.includes("/api/messages") && res && res.ok) {
           const clone = res.clone();
           const data = await clone.json();
           const filterArr = arr => arr.filter(m => {
