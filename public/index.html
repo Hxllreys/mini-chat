@@ -593,6 +593,9 @@
 }
 #mcUpdToast.show { display: block !important; }
 
+  
+/* MC_V19_HIDE_BIG_TICK */
+.mc-tick { display: none !important; }
   </style>
 </head>
 <body>
@@ -1714,19 +1717,43 @@
         pillBox.innerHTML = entries.map(([em, c]) => '<span class="mc-react-pill">' + em + (c > 1 ? ' ' + c : '') + '</span>').join("");
       } else if (pillBox) { pillBox.remove(); }
 
-      // Tik durumu (sadece kendi mesajlarimda)
+      // Tik durumu (saatin yanindaki mevcut tik uzerinden)
       if (m.isMine) {
+        b.querySelectorAll(".mc-tick").forEach(el => el.remove());
         const meta = b.querySelector(".meta, .time");
         if (meta) {
-          let tk = meta.querySelector(".mc-tick");
-          if (!tk) { tk = document.createElement("span"); tk.className = "mc-tick"; meta.appendChild(tk); }
           const numId = Number(m.id) || 0;
+          let tickText = "✓";
+          let tickColor = "#cfd9de"; // iletildi (beyaz)
           if (!numId) {
-            tk.textContent = "✓"; tk.className = "mc-tick pending";
+            tickText = "✓";
+            tickColor = "#71767b"; // iletilmedi (gri)
           } else if (maxOtherRead >= numId) {
-            tk.textContent = "✓✓"; tk.className = "mc-tick read";
+            tickText = "✓✓";
+            tickColor = "#38bdf8"; // goruldu (cift mavi)
+          }
+          // Mevcut tik span'ini bul (yoksa metin dugumundeki ✓ isaretini yakala)
+          let nativeTick = meta.querySelector(".tick, .check, .status, span:last-child");
+          if (nativeTick && nativeTick.textContent.includes("✓")) {
+            nativeTick.textContent = tickText;
+            nativeTick.style.color = tickColor;
           } else {
-            tk.textContent = "✓"; tk.className = "mc-tick sent";
+            // Metin icindeki "03:06 ✓" yapisini bolmeden tiki span'a cevir
+            for (const node of Array.from(meta.childNodes)) {
+              if (node.nodeType === 3 && node.textContent.includes("✓")) {
+                const parts = node.textContent.split(/✓+/);
+                const before = document.createTextNode(parts[0]);
+                const sp = document.createElement("span");
+                sp.className = "tick";
+                sp.textContent = tickText;
+                sp.style.color = tickColor;
+                sp.style.marginLeft = "3px";
+                meta.insertBefore(before, node);
+                meta.insertBefore(sp, node);
+                node.remove();
+                break;
+              }
+            }
           }
         }
       }
@@ -1882,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v18";
+  const LOCAL_VER = "v19";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
