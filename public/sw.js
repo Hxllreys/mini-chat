@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mini-chat-shell-v39';
+const CACHE_NAME = 'mini-chat-shell-v40';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
