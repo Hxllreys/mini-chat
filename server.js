@@ -488,6 +488,29 @@ const server = http.createServer(async (req, res) => {
   }
 
   // 3. Yeni mesaj gonder (cid ile cift kayit korumali)
+  if ((req.method === 'POST' && pathname === '/api/unsend') || (req.method === 'DELETE' && (pathname.startsWith('/api/messages/') || pathname.startsWith('/messages/')))) {
+    let rawBody = '';
+    req.on('data', chunk => { rawBody += chunk; });
+    req.on('end', () => {
+      let id = '';
+      if (req.method === 'DELETE') {
+        id = decodeURIComponent(pathname.split('/').pop() || '').trim();
+      } else {
+        try {
+          const parsed = JSON.parse(rawBody || '{}');
+          id = String(parsed.id || parsed.messageId || '').trim();
+        } catch {}
+      }
+      if (!id) return sendJson(req, res, 400, { ok: false, error: 'missing id' });
+      const before = messages.length;
+      messages = messages.filter(m => String(m && (m.id ?? m.msgId ?? '')) !== id);
+      if (messages.length !== before) {
+        if (typeof saveMessagesSync === 'function') saveMessagesSync();
+      }
+      return sendJson(req, res, 200, { ok: true, id, deleted: messages.length !== before });
+    });
+    return;
+  }
   if (req.method === 'POST' && (pathname === '/api/messages' || pathname === '/messages')) {
     try {
       const body = await readJsonBody(req);
@@ -541,27 +564,3 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 
-app.post("/api/unsend", (req, res) => {
-  const id = String((req.body && (req.body.id || req.body.messageId)) || "").trim();
-  if (!id) return res.status(400).json({ ok: false });
-  if (Array.isArray(global.messages)) {
-    global.messages = global.messages.filter(m => String(m && (m.id || m.msgId || "")) !== id);
-  }
-  if (typeof io !== "undefined" && io && typeof io.emit === "function") {
-    io.emit("delete_message", { id });
-    io.emit("unsend_message", { id });
-  }
-  return res.json({ ok: true, id });
-});
-
-app.delete("/api/messages/:id", (req, res) => {
-  const id = String(req.params.id || "").trim();
-  if (!id) return res.status(400).json({ ok: false });
-  if (Array.isArray(global.messages)) {
-    global.messages = global.messages.filter(m => String(m && (m.id || m.msgId || "")) !== id);
-  }
-  if (typeof io !== "undefined" && io && typeof io.emit === "function") {
-    io.emit("delete_message", { id });
-  }
-  return res.json({ ok: true, id });
-});
