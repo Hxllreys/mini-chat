@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v37";
+  const LOCAL_VER = "v38";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2917,11 +2917,32 @@ function renderMediaTokens() {
 
 
 
-/* MC_V36_UNSEND */
+
+
+/* MC_V37_SW_FIX */
 <script>
 (function () {
-  if (window.__mcV36Unsend) return;
-  window.__mcV36Unsend = true;
+  if (window.__mcV37SwFix) return;
+  window.__mcV37SwFix = true;
+  if ('serviceWorker' in navigator) {
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!reloaded) { reloaded = true; window.location.reload(); }
+    });
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      regs.forEach((r) => r.update().catch(() => {}));
+    }).catch(() => {});
+  }
+})();
+</script>
+/* END_MC_V37_SW_FIX */
+
+
+/* MC_V38_UNSEND */
+<script>
+(function () {
+  if (window.__mcV38Unsend) return;
+  window.__mcV38Unsend = true;
 
   const style = document.createElement("style");
   style.textContent = `
@@ -2963,6 +2984,32 @@ function renderMediaTokens() {
     return (clone.innerText || clone.textContent || "").replace(/\b\d{1,2}:\d{2}\b/g, "").replace(/[✓✔]+/g, "").trim();
   }
 
+  function purgeLocalCaches(ids, text) {
+    for (const store of [localStorage, sessionStorage]) {
+      try {
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i);
+          const raw = store.getItem(k);
+          if (!raw || raw[0] !== "[") continue;
+          const arr = JSON.parse(raw);
+          if (!Array.isArray(arr)) continue;
+          const filtered = arr.filter(m => {
+            if (!m || typeof m !== "object") return true;
+            const mid = String(m.id ?? "");
+            const cid = String(m.cid ?? "");
+            const mt = String(m.text ?? "").trim();
+            if (ids.length && (ids.includes(mid) || ids.includes(cid))) return false;
+            if (text && mt && (mt === text || text.includes(mt))) return false;
+            return true;
+          });
+          if (filtered.length !== arr.length) {
+            store.setItem(k, JSON.stringify(filtered));
+          }
+        }
+      } catch {}
+    }
+  }
+
   function closeSheet() { sheet.style.display = "none"; activeBox = null; }
   document.getElementById("mcCancelUnsendBtn").onclick = closeSheet;
   sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(); });
@@ -2975,13 +3022,16 @@ function renderMediaTokens() {
     box.querySelectorAll("audio, video").forEach(m => { try { m.pause(); m.removeAttribute("src"); m.load(); } catch {} });
     box.remove();
     closeSheet();
+    purgeLocalCaches(ids, text);
     if (ids.length || text) {
       await fetch("/api/unsend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
         body: JSON.stringify({ ids, id: ids[0] || null, cid: ids[0] || null, text })
       }).catch(() => {});
     }
+    window.location.reload();
   };
 
   function arm(x, y, t) {
@@ -3003,26 +3053,7 @@ function renderMediaTokens() {
   document.addEventListener("contextmenu", e => { const b = findBox(e.target); if (b) { e.preventDefault(); activeBox = b; sheet.style.display = "flex"; } }, true);
 })();
 </script>
-/* END_MC_V36_UNSEND */
-
-
-/* MC_V37_SW_FIX */
-<script>
-(function () {
-  if (window.__mcV37SwFix) return;
-  window.__mcV37SwFix = true;
-  if ('serviceWorker' in navigator) {
-    let reloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!reloaded) { reloaded = true; window.location.reload(); }
-    });
-    navigator.serviceWorker.getRegistrations().then((regs) => {
-      regs.forEach((r) => r.update().catch(() => {}));
-    }).catch(() => {});
-  }
-})();
-</script>
-/* END_MC_V37_SW_FIX */
+/* END_MC_V38_UNSEND */
 
 </body>
 </html>
