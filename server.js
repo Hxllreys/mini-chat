@@ -436,7 +436,7 @@ const server = http.createServer(async (req, res) => {
 
   // MC_VERSION_ROUTE
   if (req.method === 'GET' && pathname === '/api/version') {
-    return _mcJson(res, { version: 'v29' });
+    return _mcJson(res, { version: 'v30' });
   }
 
   if (req.method === 'GET' && pathname === '/api/health') {
