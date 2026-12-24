@@ -1343,7 +1343,7 @@
           } catch(e) {}
         }
 
-        const updBtn = document.getElementById("mcUpdateBtn"); if (updBtn) updBtn.onclick = () => { if (window.MiniChatAndroid) window.MiniChatAndroid.updateApp(); else location.reload(true); }; const soundBtn = document.getElementById("mcSoundBtn");
+        const updBtn = document.getElementById("mcUpdateBtn"); /* v24: eski onclick kaldirildi */ const soundBtn = document.getElementById("mcSoundBtn");
         function updSound() { if (soundBtn) soundBtn.textContent = soundOn ? "🔔" : "🔕"; }
         updSound();
         if (soundBtn) soundBtn.onclick = () => {
@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v23";
+  const LOCAL_VER = "v24";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2154,6 +2154,44 @@
     }
   });
   obs.observe(document.body, { childList: true, subtree: true });
+})();
+
+
+
+/* MC_V24_CLEAN_UPDATE */
+(function () {
+  // Her acilista takili kalmis gonderim kuyrugu varsa temizle (nick ve sunucu ayarini koru)
+  try {
+    ["pendingQueue", "mc_pending", "mc_queue", "mini_chat_pending", "mini_chat_queue"].forEach(k => {
+      const val = localStorage.getItem(k);
+      if (val && val !== "[]") localStorage.setItem(k, "[]");
+    });
+  } catch (e) {}
+
+  // 🔄 tusuna basinca cache + SW + takili kuyrugu temizleyip temiz yenile
+  document.addEventListener("click", function (e) {
+    const btn = e.target.closest("#mcUpdateBtn");
+    if (!btn) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    const doReload = () => {
+      try {
+        ["pendingQueue", "mc_pending", "mc_queue", "mini_chat_pending", "mini_chat_queue"].forEach(k => localStorage.removeItem(k));
+      } catch (err) {}
+      const url = location.origin + location.pathname + "?v=" + Date.now();
+      location.replace(url);
+    };
+
+    const tasks = [];
+    if ("caches" in window) {
+      tasks.push(caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))).catch(() => {}));
+    }
+    if ("serviceWorker" in navigator) {
+      tasks.push(navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister()))).catch(() => {}));
+    }
+    Promise.all(tasks).finally(() => setTimeout(doReload, 250));
+  }, true);
 })();
 
 </script>
