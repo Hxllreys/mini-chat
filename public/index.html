@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v34";
+  const LOCAL_VER = "v35";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2865,10 +2865,7 @@ function renderMediaTokens() {
         const box = img.closest("[data-id], .msg, .message, .bubble") || img.parentElement;
         if (box && !box.dataset.mcAudioHint) {
           box.dataset.mcAudioHint = "1";
-          const note = document.createElement("div");
-          note.style.cssText = "font-size:11px;opacity:.75;margin-top:4px;";
-          note.textContent = "Ses kaydi goruntu olarak islendi (sunucu mime kontrolu gerekli)";
-          box.appendChild(note);
+          
         }
       }
     });
@@ -2880,6 +2877,34 @@ function renderMediaTokens() {
   });
   obs.observe(document.body, { childList: true, subtree: true });
   setTimeout(upgradeAudioItems, 300);
+})();
+</script>
+
+
+<script>
+(function () {
+  if (window.__mcAudioFixV35) return;
+  window.__mcAudioFixV35 = true;
+  function fixAudio() {
+    document.querySelectorAll("img").forEach(img => {
+      if (img.dataset.mcAudFixed) return;
+      const src = img.getAttribute("src") || "";
+      const isAud = src.startsWith("data:audio/") || /\.(m4a|mp4|aac|ogg|opus|webm|wav)(\?|$)/i.test(src);
+      if (isAud || (img.complete && img.naturalWidth === 0 && src.includes("/api/media"))) {
+        img.dataset.mcAudFixed = "1";
+        const a = document.createElement("audio");
+        a.controls = true;
+        a.preload = "metadata";
+        a.src = src;
+        a.style.maxWidth = "240px";
+        a.style.display = "block";
+        img.replaceWith(a);
+      }
+    });
+  }
+  const obs = new MutationObserver(fixAudio);
+  obs.observe(document.body, { childList: true, subtree: true });
+  setTimeout(fixAudio, 250);
 })();
 </script>
 
