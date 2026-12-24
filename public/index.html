@@ -562,6 +562,37 @@
   white-space: nowrap;
 }
 
+  
+/* MC_V18_TEST_CSS */
+#mcVerBadge {
+  font-size: 11px;
+  color: #9ca3af;
+  background: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 6px;
+  padding: 1px 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+#mcUpdToast {
+  display: none;
+  position: fixed;
+  left: 50%;
+  top: 66px;
+  transform: translateX(-50%);
+  background: #111827;
+  color: #f9fafb;
+  border: 1px solid #374151;
+  border-radius: 12px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  z-index: 999999;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.7);
+  white-space: nowrap;
+}
+#mcUpdToast.show { display: block !important; }
+
   </style>
 </head>
 <body>
@@ -1744,36 +1775,6 @@
 
 
 
-/* MC_V15_UPDATE_FIX */
-(function () {
-  if (window._mcUpdFixReady) return;
-  window._mcUpdFixReady = true;
-  document.addEventListener("click", function (e) {
-    const btn = e.target.closest("#mcUpdateBtn");
-    if (!btn) return;
-    e.preventDefault();
-    btn.style.opacity = "0.5";
-    if (window.MiniChatAndroid && typeof window.MiniChatAndroid.updateApp === "function") {
-      window.MiniChatAndroid.updateApp();
-      setTimeout(() => { btn.style.opacity = "1"; }, 1500);
-    } else {
-      const p1 = ("caches" in window)
-        ? caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k))))
-        : Promise.resolve();
-      const p2 = ("serviceWorker" in navigator)
-        ? navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister())))
-        : Promise.resolve();
-      Promise.all([p1, p2]).finally(() => {
-        location.replace(location.pathname + "?v=" + Date.now());
-      });
-    }
-  });
-})();
-
-
-
-
-
 /* MC_V17_IG_REPLY_CLEAN */
 (function () {
   if (window._mcV17ReplyReady) return;
@@ -1875,6 +1876,80 @@
 
   setInterval(formatIgReplies, 300);
   formatIgReplies();
+})();
+
+
+
+/* MC_V18_TEST_JS */
+(function () {
+  const LOCAL_VER = "v18";
+  const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
+
+  // Ust bara surum rozeti ekle
+  const titleEl = document.querySelector("header h1, .title, .header-title, #roomTitle") || document.querySelector("header");
+  if (titleEl && !document.getElementById("mcVerBadge")) {
+    const badge = document.createElement("span");
+    badge.id = "mcVerBadge";
+    badge.textContent = LOCAL_VER;
+    titleEl.appendChild(badge);
+  }
+
+  // Bildirim kutusu
+  let toast = document.getElementById("mcUpdToast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "mcUpdToast";
+    document.body.appendChild(toast);
+  }
+  let toastTimer = null;
+  function showToast(msg, color) {
+    toast.textContent = msg;
+    toast.style.borderColor = color || "#374151";
+    toast.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 3500);
+  }
+
+  function runActualUpdate() {
+    if (window.MiniChatAndroid && typeof window.MiniChatAndroid.updateApp === "function") {
+      window.MiniChatAndroid.updateApp();
+    } else {
+      const p1 = ("caches" in window) ? caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))) : Promise.resolve();
+      const p2 = ("serviceWorker" in navigator) ? navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister()))) : Promise.resolve();
+      Promise.all([p1, p2]).finally(() => location.replace(location.pathname + "?v=" + Date.now()));
+    }
+  }
+
+  // Acilista arka planda kontrol et
+  fetch(BASE + "/api/version?t=" + Date.now())
+    .then(r => r.json())
+    .then(d => {
+      if (d.version && d.version !== LOCAL_VER) {
+        showToast("Yeni surum hazir: " + LOCAL_VER + " -> " + d.version + " (🔄 bas)", "#f59e0b");
+      }
+    }).catch(() => {});
+
+  // 🔄 tusuna basinca canli test + guncelleme
+  document.addEventListener("click", function (e) {
+    const btn = e.target.closest("#mcUpdateBtn");
+    if (!btn) return;
+    e.preventDefault();
+    showToast("Sunucu kontrol ediliyor...", "#38bdf8");
+    fetch(BASE + "/api/version?t=" + Date.now())
+      .then(r => r.json())
+      .then(d => {
+        const srvVer = d.version || "bilinmiyor";
+        if (srvVer === LOCAL_VER) {
+          showToast("✅ Guncelsin! (Uygulama: " + LOCAL_VER + " = Render: " + srvVer + ")", "#22c55e");
+        } else {
+          showToast("⬇️ Guncelleniyor: " + LOCAL_VER + " -> " + srvVer, "#f59e0b");
+          setTimeout(runActualUpdate, 700);
+        }
+      })
+      .catch(() => {
+        showToast("❌ Update testi basarisiz (Sunucu yanit vermedi)", "#ef4444");
+      });
+  });
 })();
 
 </script>

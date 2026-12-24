@@ -323,6 +323,11 @@ const server = http.createServer(async (req, res) => {
     return _mcJson(res, { typing, reads: _mcReads, reacts: _mcReacts });
   }
 
+  // MC_VERSION_ROUTE
+  if (req.method === 'GET' && pathname === '/api/version') {
+    return _mcJson(res, { version: 'v18' });
+  }
+
   if (req.method === 'GET' && pathname === '/api/health') {
     sendJson(req, res, 200, { ok: true, count: messages.length });
     return;
