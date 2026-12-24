@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v36";
+  const LOCAL_VER = "v37";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -3004,6 +3004,25 @@ function renderMediaTokens() {
 })();
 </script>
 /* END_MC_V36_UNSEND */
+
+
+/* MC_V37_SW_FIX */
+<script>
+(function () {
+  if (window.__mcV37SwFix) return;
+  window.__mcV37SwFix = true;
+  if ('serviceWorker' in navigator) {
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!reloaded) { reloaded = true; window.location.reload(); }
+    });
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      regs.forEach((r) => r.update().catch(() => {}));
+    }).catch(() => {});
+  }
+})();
+</script>
+/* END_MC_V37_SW_FIX */
 
 </body>
 </html>

@@ -1,10 +1,6 @@
-const CACHE_NAME = 'mini-chat-shell-v36';
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.json', '/icon.svg'];
+const CACHE_NAME = 'mini-chat-shell-v37';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS))
-  );
   self.skipWaiting();
 });
 
@@ -12,31 +8,29 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    ).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
+  const req = event.request;
+  const url = new URL(req.url);
 
-  // API isteklerini asla onbellege alma (her zaman agdan gitsin)
-  if (url.pathname.startsWith('/api/') || url.pathname === '/messages') {
+  // API isteklerini ve POST/PUT/DELETE isteklerini ASLA cacheleme
+  if (req.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/messages')) {
     return;
   }
 
-  if (event.request.method !== 'GET') return;
-
-  // App shell icin network-first, cevrimdisiysa cache fallback
+  // HTML ve statik dosyalarda once agdan (network-first) cek
   event.respondWith(
-    fetch(event.request)
+    fetch(req, { cache: 'no-store' })
       .then((res) => {
-        if (res && res.status === 200 && url.origin === self.location.origin) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        if (res && res.status === 200 && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
         }
         return res;
       })
-      .catch(() => caches.match(event.request).then((hit) => hit || caches.match('/index.html')))
+      .catch(() => caches.match(req))
   );
 });
