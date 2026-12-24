@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v30";
+  const LOCAL_VER = "v35";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2575,5 +2575,426 @@ function renderMediaTokens() {
     setTimeout(mcRenderLocations, 300);
   }
 </script>
+
+/* MC_V31_PLUS_MENU */
+<script>
+(function () {
+  if (window.__mcV31PlusInit) return;
+  window.__mcV31PlusInit = true;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    #mcPlusMenu {
+      position: fixed;
+      left: 12px;
+      bottom: 72px;
+      z-index: 9999;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      background: #141821;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 14px;
+      padding: 8px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+      min-width: 195px;
+    }
+    #mcPlusMenu button {
+      background: #1d2330;
+      color: #fff;
+      border: 0;
+      border-radius: 10px;
+      padding: 9px 12px;
+      text-align: left;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    #mcPlusMenu button.active {
+      background: #2563eb;
+    }
+    #mcPlusBtn {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 0;
+      background: #2563eb;
+      color: #fff;
+      font-size: 22px;
+      line-height: 1;
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+  `;
+  document.head.appendChild(style);
+
+  const menu = document.createElement("div");
+  menu.id = "mcPlusMenu";
+
+  let recorder = null;
+  let chunks = [];
+  let isRecording = false;
+
+  function hideOldInlineButtons(inputEl) {
+    const bar = inputEl.closest("form") || inputEl.parentElement;
+    if (!bar) return;
+    bar.querySelectorAll("button").forEach(b => {
+      if (b.id === "mcPlusBtn" || b.type === "submit") return;
+      const t = (b.textContent || "").trim();
+      if (["📎", "📷", "📍", "1", "1️⃣", "⏳"].includes(t) || b.id === "mcCamBtn" || b.id === "mcLocBtn") {
+        b.style.display = "none";
+      }
+    });
+  }
+
+  function sendVoiceBlob(blob) {
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      try {
+        const res = await fetch("/api/media", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dataUrl: reader.result, mime: blob.type || "audio/webm", viewOnce: false })
+        });
+        const data = await res.json();
+        if (data && data.ok && typeof window.__mcOnNativeMedia === "function") {
+          window.__mcOnNativeMedia({ ok: true, id: data.id, kind: "audio", viewOnce: false });
+        }
+      } catch (e) {}
+    };
+    reader.readAsDataURL(blob);
+  }
+
+  let nativeVoiceRec = false;
+    async function toggleVoiceRecord(btn) {
+      if (window.MiniChatAndroid && typeof window.MiniChatAndroid.startVoiceRecord === "function") {
+        if (!nativeVoiceRec) {
+          window.MiniChatAndroid.startVoiceRecord();
+          nativeVoiceRec = true;
+          btn.textContent = "Kaydi Durdur ve Gonder";
+          btn.classList.add("active");
+        } else {
+          window.MiniChatAndroid.stopVoiceRecord();
+          nativeVoiceRec = false;
+          btn.textContent = "Sesli Mesaj";
+          btn.classList.remove("active");
+          menu.style.display = "none";
+        }
+        return;
+      }
+    if (!isRecording) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert("Bu cihazda ses kaydi desteklenmiyor.");
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        chunks = [];
+        recorder = new MediaRecorder(stream);
+        recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        recorder.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          if (blob.size > 0) sendVoiceBlob(blob);
+        };
+        recorder.start();
+        isRecording = true;
+        btn.textContent = "⏹ Kaydi Durdur ve Gonder";
+        btn.classList.add("active");
+      } catch (e) {
+        alert("Mikrofon izni verilmedi.");
+      }
+    } else {
+      try { recorder.stop(); } catch (e) {}
+      isRecording = false;
+      btn.textContent = "🎤 Sesli Mesaj";
+      btn.classList.remove("active");
+      menu.style.display = "none";
+    }
+  }
+
+  const bGallery = document.createElement("button");
+  bGallery.type = "button";
+  bGallery.textContent = "📎 Galeri";
+  bGallery.onclick = () => {
+    menu.style.display = "none";
+    if (window.MiniChatAndroid && typeof window.MiniChatAndroid.pickMedia === "function") {
+      window.MiniChatAndroid.pickMedia(window.__mcVo ? 1 : 0);
+    } else {
+      const fi = document.querySelector("input[type='file']");
+      if (fi) fi.click();
+    }
+  };
+
+  const bCam = document.createElement("button");
+  bCam.type = "button";
+  bCam.textContent = "📷 Kamera";
+  bCam.onclick = () => {
+    menu.style.display = "none";
+    if (window.MiniChatAndroid && typeof window.MiniChatAndroid.takePhoto === "function") {
+      window.MiniChatAndroid.takePhoto(window.__mcVo ? 1 : 0);
+    }
+  };
+
+  const bLoc = document.createElement("button");
+  bLoc.type = "button";
+  bLoc.textContent = "📍 Konum";
+  bLoc.onclick = () => {
+    menu.style.display = "none";
+    if (window.MiniChatAndroid && typeof window.MiniChatAndroid.shareLocation === "function") {
+      window.MiniChatAndroid.shareLocation();
+    }
+  };
+
+  const bVo = document.createElement("button");
+  bVo.type = "button";
+  bVo.textContent = "1️⃣ Tek Gonderimlik: Kapali";
+  bVo.onclick = () => {
+    window.__mcVo = !window.__mcVo;
+    bVo.classList.toggle("active", !!window.__mcVo);
+    bVo.textContent = window.__mcVo ? "1️⃣ Tek Gonderimlik: Acik" : "1️⃣ Tek Gonderimlik: Kapali";
+  };
+
+  const bVoice = document.createElement("button");
+  bVoice.type = "button";
+  bVoice.textContent = "🎤 Sesli Mesaj";
+  bVoice.onclick = () => toggleVoiceRecord(bVoice);
+
+  [bGallery, bCam, bLoc, bVo, bVoice].forEach(el => menu.appendChild(el));
+  document.body.appendChild(menu);
+
+  function mountPlus() {
+    const inputEl = document.querySelector("input[type='text'], textarea, #msgInput");
+    if (!inputEl) return;
+    hideOldInlineButtons(inputEl);
+    if (document.getElementById("mcPlusBtn")) return;
+
+    const plusBtn = document.createElement("button");
+    plusBtn.id = "mcPlusBtn";
+    plusBtn.type = "button";
+    plusBtn.textContent = "+";
+    plusBtn.onclick = (e) => {
+      e.stopPropagation();
+      menu.style.display = menu.style.display === "flex" ? "none" : "flex";
+    };
+
+    inputEl.parentElement.insertBefore(plusBtn, inputEl);
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!menu.contains(e.target) && e.target.id !== "mcPlusBtn") {
+      menu.style.display = "none";
+    }
+  });
+
+  const obs = new MutationObserver(mountPlus);
+  obs.observe(document.body, { childList: true, subtree: true });
+  setTimeout(mountPlus, 250);
+})();
+</script>
+/* END_MC_V31_PLUS_MENU */
+
+
+<script>
+(function () {
+  if (window.__mcAudioCardInit) return;
+  window.__mcAudioCardInit = true;
+
+  function upgradeAudioItems() {
+    document.querySelectorAll("img").forEach(img => {
+      const src = img.getAttribute("src") || "";
+      if (src.includes("audio") || src.endsWith(".m4a") || src.endsWith(".mp4") || src.endsWith(".ogg") || src.endsWith(".webm")) {
+        if (img.dataset.mcUpgraded) return;
+        img.dataset.mcUpgraded = "1";
+        const audio = document.createElement("audio");
+        audio.controls = true;
+        audio.preload = "metadata";
+        audio.src = src;
+        audio.style.maxWidth = "240px";
+        img.replaceWith(audio);
+      }
+    });
+  }
+
+  const obs = new MutationObserver(upgradeAudioItems);
+  obs.observe(document.body, { childList: true, subtree: true });
+  setTimeout(upgradeAudioItems, 300);
+})();
+</script>
+
+
+<script>
+(function () {
+  if (window.__mcAudioCardV34) return;
+  window.__mcAudioCardV34 = true;
+
+  function isAudioUrl(u) {
+    if (!u) return false;
+    const low = u.toLowerCase();
+    return low.startsWith("data:audio/") ||
+           low.includes("mime=audio") ||
+           low.includes("audio/") ||
+           /\.(m4a|mp4|aac|ogg|opus|webm|wav)(\?|$)/.test(low);
+  }
+
+  function upgradeAudioItems() {
+    document.querySelectorAll("img, video, a, source").forEach(el => {
+      if (el.dataset && el.dataset.mcAudioDone) return;
+      const src = el.getAttribute("src") || el.getAttribute("href") || "";
+      if (!isAudioUrl(src)) return;
+      if (el.tagName === "VIDEO" && !el.error && el.readyState >= 2) return;
+
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.preload = "metadata";
+      audio.src = src;
+      audio.style.maxWidth = "240px";
+      audio.style.display = "block";
+      audio.dataset.mcAudioDone = "1";
+
+      const parent = el.parentElement;
+      if (parent && parent.classList && (parent.classList.contains("mc-media") || parent.tagName === "A")) {
+        parent.replaceWith(audio);
+      } else {
+        el.replaceWith(audio);
+      }
+    });
+
+    document.querySelectorAll("img").forEach(img => {
+      if (img.dataset.mcAudioDone) return;
+      if (img.complete && img.naturalWidth === 0) {
+        const box = img.closest("[data-id], .msg, .message, .bubble") || img.parentElement;
+        if (box && !box.dataset.mcAudioHint) {
+          box.dataset.mcAudioHint = "1";
+          
+        }
+      }
+    });
+  }
+
+  const obs = new MutationObserver(() => {
+    clearTimeout(window.__mcAudDeb);
+    window.__mcAudDeb = setTimeout(upgradeAudioItems, 150);
+  });
+  obs.observe(document.body, { childList: true, subtree: true });
+  setTimeout(upgradeAudioItems, 300);
+})();
+</script>
+
+
+<script>
+(function () {
+  if (window.__mcAudioFixV35) return;
+  window.__mcAudioFixV35 = true;
+  function fixAudio() {
+    document.querySelectorAll("img").forEach(img => {
+      if (img.dataset.mcAudFixed) return;
+      const src = img.getAttribute("src") || "";
+      const isAud = src.startsWith("data:audio/") || /\.(m4a|mp4|aac|ogg|opus|webm|wav)(\?|$)/i.test(src);
+      if (isAud || (img.complete && img.naturalWidth === 0 && src.includes("/api/media"))) {
+        img.dataset.mcAudFixed = "1";
+        const a = document.createElement("audio");
+        a.controls = true;
+        a.preload = "metadata";
+        a.src = src;
+        a.style.maxWidth = "240px";
+        a.style.display = "block";
+        img.replaceWith(a);
+      }
+    });
+  }
+  const obs = new MutationObserver(fixAudio);
+  obs.observe(document.body, { childList: true, subtree: true });
+  setTimeout(fixAudio, 250);
+})();
+</script>
+
+
+
+
+
+
+
+
+/* MC_V35_UNSEND */
+<script>
+(function () {
+  if (window.__mcV35CleanUnsend) return;
+  window.__mcV35CleanUnsend = true;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    #mcUnsendSheet { position:fixed; inset:0; z-index:2147483647; display:none; align-items:flex-end; justify-content:center; background:rgba(0,0,0,.65); }
+    #mcUnsendCard { width:100%; max-width:440px; background:#141821; border-top-left-radius:16px; border-top-right-radius:16px; border:1px solid rgba(255,255,255,.15); padding:12px; display:flex; flex-direction:column; gap:8px; }
+    #mcUnsendCard button { width:100%; border:0; border-radius:12px; padding:13px; font-size:14px; color:#fff; background:#1f2635; cursor:pointer; }
+    #mcUnsendCard button.danger { background:#b91c1c; font-weight:600; }
+  `;
+  document.head.appendChild(style);
+
+  const sheet = document.createElement("div");
+  sheet.id = "mcUnsendSheet";
+  sheet.innerHTML = `<div id="mcUnsendCard"><button type="button" class="danger" id="mcUnsendBtn">Gonderimi Geri Al ve Sil</button><button type="button" id="mcCancelUnsendBtn">Vazgec</button></div>`;
+  document.body.appendChild(sheet);
+
+  let activeBox = null, timer = null, sx = 0, sy = 0;
+
+  function findBox(el) {
+    if (!el || el === document.body || el.closest("#mcUnsendSheet, #mcPlusMenu, input, textarea, button, select")) return null;
+    return el.closest("[data-id], [data-msg-id], [data-message-id], [data-cid], [id^='msg-'], .msg, .message, .bubble, .chat-msg, .row");
+  }
+
+  function getIds(box) {
+    const ids = [];
+    let cur = box;
+    for (let i = 0; i < 3 && cur && cur !== document.body; i++) {
+      for (const a of ["data-id", "data-msg-id", "data-message-id", "data-cid", "id"]) {
+        const v = cur.getAttribute && cur.getAttribute(a);
+        if (v) ids.push(String(v).replace(/^msg-/, ""));
+      }
+      cur = cur.parentElement;
+    }
+    return [...new Set(ids)];
+  }
+
+  function closeSheet() { sheet.style.display = "none"; activeBox = null; }
+  document.getElementById("mcCancelUnsendBtn").onclick = closeSheet;
+  sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(); });
+
+  document.getElementById("mcUnsendBtn").onclick = async () => {
+    if (!activeBox) return;
+    const box = activeBox;
+    const ids = getIds(box);
+    box.querySelectorAll("audio, video").forEach(m => { try { m.pause(); m.removeAttribute("src"); m.load(); } catch {} });
+    if (ids.length) {
+      fetch("/api/unsend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, id: ids[0], cid: ids[0] })
+      }).catch(() => {});
+    }
+    box.remove();
+    closeSheet();
+  };
+
+  function arm(x, y, t) {
+    const box = findBox(t);
+    if (!box) return;
+    sx = x; sy = y;
+    clearTimeout(timer);
+    timer = setTimeout(() => { activeBox = box; sheet.style.display = "flex"; }, 420);
+  }
+  function move(x, y) {
+    if (timer && (Math.abs(x - sx) > 15 || Math.abs(y - sy) > 15)) { clearTimeout(timer); timer = null; }
+  }
+  function disarm() { clearTimeout(timer); timer = null; }
+
+  document.addEventListener("touchstart", e => { if (e.touches && e.touches[0]) arm(e.touches[0].clientX, e.touches[0].clientY, e.target); }, { passive: true, capture: true });
+  document.addEventListener("touchmove", e => { if (e.touches && e.touches[0]) move(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true, capture: true });
+  document.addEventListener("touchend", disarm, { passive: true, capture: true });
+  document.addEventListener("touchcancel", disarm, { passive: true, capture: true });
+  document.addEventListener("contextmenu", e => { const b = findBox(e.target); if (b) { e.preventDefault(); activeBox = b; sheet.style.display = "flex"; } }, true);
+})();
+</script>
+/* END_MC_V35_UNSEND */
+
 </body>
 </html>

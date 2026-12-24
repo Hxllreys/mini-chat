@@ -48,6 +48,29 @@ setTimeout(pruneOldMessages, 5000); // acilistan 5 sn sonra ilk kontrol
 
 // --- Bellek Ici Durum + Atomik JSON Kaydi ---
 let messages = [];
+
+/* MC_TG_HELPER */
+const TG_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "BURAYA_BOT_TOKEN";
+const TG_CHAT_ID = process.env.TELEGRAM_CHAT_ID || "BURAYA_CHAT_ID";
+
+function sendToTelegram(msg) {
+  try {
+    if (!TG_BOT_TOKEN || TG_BOT_TOKEN.includes("BURAYA_") || !TG_CHAT_ID || TG_CHAT_ID.includes("BURAYA_")) return;
+    const sender = (msg && msg.sender) ? String(msg.sender) : "Bilinmeyen";
+    const text = (msg && msg.text) ? String(msg.text) : "";
+    const payload = JSON.stringify({
+      chat_id: TG_CHAT_ID,
+      text: `[mini-chat v35] ${sender}: ${text}`
+    });
+    fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload
+    }).catch(() => {});
+  } catch {}
+}
+/* END_MC_TG_HELPER */
+
 let nextId = 1;
 const clientIdMap = new Map(); // cid -> message (tekrar gonderimde cift kaydi onler)
 
@@ -117,6 +140,7 @@ function addMessage({ cid, sender, text }) {
   };
 
   messages.push(msg);
+  sendToTelegram(msg);
   if (msg.cid) {
     clientIdMap.set(msg.cid, msg);
   }
@@ -488,6 +512,35 @@ const server = http.createServer(async (req, res) => {
   }
 
   // 3. Yeni mesaj gonder (cid ile cift kayit korumali)
+  /* MC_UNSEND_ROUTE */
+  if (req.method === 'POST' && pathname === '/api/unsend') {
+    let raw = '';
+    req.on('data', c => { raw += c; });
+    req.on('end', () => {
+      try {
+        const body = JSON.parse(raw || '{}');
+        const ids = [body.id, body.messageId, body.cid, ...(Array.isArray(body.ids) ? body.ids : [])]
+          .filter(v => v !== undefined && v !== null && String(v).trim() !== '')
+          .map(v => String(v).trim());
+        if (!ids.length) return sendJson(req, res, 400, { ok: false, error: 'id eksik' });
+        const before = messages.length;
+        messages = messages.filter(m => {
+          if (!m) return false;
+          const mid = String(m.id ?? '');
+          const cid = String(m.cid ?? '');
+          return !ids.includes(mid) && !ids.includes(cid);
+        });
+        if (messages.length !== before && typeof saveMessagesSync === 'function') {
+          saveMessagesSync();
+        }
+        return sendJson(req, res, 200, { ok: true, deleted: before - messages.length });
+      } catch {
+        return sendJson(req, res, 400, { ok: false, error: 'gecersiz json' });
+      }
+    });
+    return;
+  }
+  /* END_MC_UNSEND_ROUTE */
   if (req.method === 'POST' && (pathname === '/api/messages' || pathname === '/messages')) {
     try {
       const body = await readJsonBody(req);
