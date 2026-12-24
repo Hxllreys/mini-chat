@@ -522,16 +522,28 @@ const server = http.createServer(async (req, res) => {
         const ids = [body.id, body.messageId, body.cid, ...(Array.isArray(body.ids) ? body.ids : [])]
           .filter(v => v !== undefined && v !== null && String(v).trim() !== '')
           .map(v => String(v).trim());
-        if (!ids.length) return sendJson(req, res, 400, { ok: false, error: 'id eksik' });
+        const targetText = typeof body.text === 'string' ? body.text.trim() : '';
+
         const before = messages.length;
-        messages = messages.filter(m => {
-          if (!m) return false;
-          const mid = String(m.id ?? '');
-          const cid = String(m.cid ?? '');
-          return !ids.includes(mid) && !ids.includes(cid);
-        });
-        if (messages.length !== before && typeof saveMessagesSync === 'function') {
-          saveMessagesSync();
+        if (ids.length) {
+          messages = messages.filter(m => {
+            if (!m) return false;
+            const mid = String(m.id ?? '');
+            const cid = String(m.cid ?? '');
+            return !ids.includes(mid) && !ids.includes(cid);
+          });
+        }
+        if (messages.length === before && targetText) {
+          for (let i = messages.length - 1; i >= 0; i--) {
+            if (messages[i] && String(messages[i].text ?? '').trim() === targetText) {
+              messages.splice(i, 1);
+              break;
+            }
+          }
+        }
+        if (messages.length !== before) {
+          if (typeof saveMessagesSync === 'function') saveMessagesSync();
+          else if (typeof saveMessages === 'function') saveMessages();
         }
         return sendJson(req, res, 200, { ok: true, deleted: before - messages.length });
       } catch {

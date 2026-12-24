@@ -2959,20 +2959,27 @@ function renderMediaTokens() {
   document.getElementById("mcCancelUnsendBtn").onclick = closeSheet;
   sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(); });
 
+  function getBoxText(box) {
+    const clone = box.cloneNode(true);
+    clone.querySelectorAll(".time, .ts, .meta, .sender, .name, .ticks, .status, small").forEach(n => n.remove());
+    return (clone.innerText || clone.textContent || "").replace(/\b\d{1,2}:\d{2}\b/g, "").replace(/[✓✔]+/g, "").trim();
+  }
+
   document.getElementById("mcUnsendBtn").onclick = async () => {
     if (!activeBox) return;
     const box = activeBox;
     const ids = getIds(box);
+    const text = getBoxText(box);
     box.querySelectorAll("audio, video").forEach(m => { try { m.pause(); m.removeAttribute("src"); m.load(); } catch {} });
-    if (ids.length) {
-      fetch("/api/unsend", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids, id: ids[0], cid: ids[0] })
-      }).catch(() => {});
-    }
     box.remove();
     closeSheet();
+    if (ids.length || text) {
+      await fetch("/api/unsend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, id: ids[0] || null, cid: ids[0] || null, text })
+      }).catch(() => {});
+    }
   };
 
   function arm(x, y, t) {
