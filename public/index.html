@@ -2911,55 +2911,73 @@ function renderMediaTokens() {
 
 
 
+
+
 /* MC_V35_UNSEND */
 <script>
 (function () {
-  if (window.__mcV35UnsendV2) return;
-  window.__mcV35UnsendV2 = true;
+  if (window.__mcV35UnsendV3) return;
+  window.__mcV35UnsendV3 = true;
+
+  const STORAGE_KEY = "mc_deleted_ids_v35";
+  const deletedIds = new Set(
+    (() => {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); }
+      catch (e) { return []; }
+    })()
+  );
+
+  function saveDeleted() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(deletedIds).slice(-500)));
+    } catch (e) {}
+  }
+
+  function getMsgId(box) {
+    if (!box) return null;
+    const raw =
+      box.getAttribute("data-id") ||
+      box.getAttribute("data-msg-id") ||
+      box.getAttribute("data-message-id") ||
+      (box.id && box.id.startsWith("msg-") ? box.id.slice(4) : null);
+    if (raw) return String(raw);
+    const timeEl = box.querySelector("time, .time, .ts");
+    const txt = (box.innerText || "").trim().slice(0, 80);
+    const t = timeEl ? (timeEl.textContent || "").trim() : "";
+    return txt ? "fp:" + btoa(unescape(encodeURIComponent(t + "|" + txt))).slice(0, 24) : null;
+  }
+
+  function pruneDeletedFromDom() {
+    if (!deletedIds.size) return;
+    document.querySelectorAll("[data-id], [data-msg-id], [data-message-id], [id^='msg-'], .msg, .message, .bubble, .chat-msg, .row").forEach(box => {
+      if (box.closest("#mcUnsendSheet, #mcPlusMenu")) return;
+      const id = getMsgId(box);
+      if (id && deletedIds.has(id)) {
+        box.querySelectorAll("audio, video").forEach(m => {
+          try { m.pause(); m.removeAttribute("src"); m.load(); } catch (e) {}
+        });
+        box.remove();
+      }
+    });
+  }
 
   const style = document.createElement("style");
   style.textContent = `
     #mcUnsendSheet {
-      position: fixed;
-      inset: 0;
-      z-index: 2147483647;
-      display: none;
-      align-items: flex-end;
-      justify-content: center;
-      background: rgba(0,0,0,0.62);
+      position: fixed; inset: 0; z-index: 2147483647; display: none;
+      align-items: flex-end; justify-content: center; background: rgba(0,0,0,0.62);
     }
     #mcUnsendCard {
-      width: 100%;
-      max-width: 440px;
-      background: #141821;
-      border-top-left-radius: 16px;
-      border-top-right-radius: 16px;
-      border: 1px solid rgba(255,255,255,0.14);
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
+      width: 100%; max-width: 440px; background: #141821;
+      border-top-left-radius: 16px; border-top-right-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.14); padding: 12px;
+      display: flex; flex-direction: column; gap: 8px;
     }
     #mcUnsendCard button {
-      width: 100%;
-      border: 0;
-      border-radius: 12px;
-      padding: 13px;
-      font-size: 14px;
-      color: #fff;
-      background: #1f2635;
-      cursor: pointer;
+      width: 100%; border: 0; border-radius: 12px; padding: 13px;
+      font-size: 14px; color: #fff; background: #1f2635; cursor: pointer;
     }
-    #mcUnsendCard button.danger {
-      background: #b91c1c;
-      font-weight: 600;
-    }
-    .mc-longpress-target,
-    .mc-longpress-target * {
-      -webkit-user-select: none;
-      user-select: none;
-      -webkit-touch-callout: none;
-    }
+    #mcUnsendCard button.danger { background: #b91c1c; font-weight: 600; }
   `;
   document.head.appendChild(style);
 
@@ -2973,59 +2991,21 @@ function renderMediaTokens() {
   `;
   document.body.appendChild(sheet);
 
-  let activeBox = null;
-  let timer = null;
-  let startX = 0;
-  let startY = 0;
+  let activeBox = null, timer = null, startX = 0, startY = 0;
 
   function findMessageBox(el) {
-    if (!el || el === document.body || el === document.documentElement) return null;
-    if (el.closest("#mcUnsendSheet, #mcPlusMenu")) return null;
-
-    const candidate = el.closest(
-      "[data-id], [data-msg-id], [data-message-id], [id^='msg-'], .msg, .message, .bubble, .chat-msg, .row"
-    );
-    let box = candidate;
-    if (!box) {
-      const media = el.closest("audio, video, img, .mc-vo-btn, .mc-loc-card");
-      if (!media) return null;
-      let cur = media.parentElement;
-      for (let i = 0; i < 4 && cur && cur !== document.body; i++) {
-        if (cur.getBoundingClientRect().height >= 36) {
-          box = cur;
-          break;
-        }
-        cur = cur.parentElement;
-      }
-      if (!box) box = media;
-    }
-
+    if (!el || el === document.body || el.closest("#mcUnsendSheet, #mcPlusMenu")) return null;
+    const box = el.closest("[data-id], [data-msg-id], [data-message-id], [id^='msg-'], .msg, .message, .bubble, .chat-msg, .row");
+    if (!box) return null;
     const txt = (box.innerText || box.textContent || "").toLowerCase();
-    const hasMedia = !!(
-      box.querySelector("audio, video, img, .mc-vo-btn, .mc-loc-card, iframe") ||
-      txt.includes("acildi") ||
-      txt.includes("tek gonderimlik") ||
-      txt.includes("konum")
-    );
-    return hasMedia ? box : null;
+    if (box.querySelector("audio, video, img, .mc-vo-btn, .mc-loc-card, iframe") || txt.includes("acildi") || txt.includes("tek gonderimlik") || txt.includes("konum")) {
+      return box;
+    }
+    return null;
   }
 
-  function tagTargets() {
-    document.querySelectorAll("audio, video, img, .mc-vo-btn, .mc-loc-card").forEach(el => {
-      const box = findMessageBox(el);
-      if (box) box.classList.add("mc-longpress-target");
-    });
-  }
-
-  function openSheet(box) {
-    activeBox = box;
-    sheet.style.display = "flex";
-  }
-
-  function closeSheet() {
-    sheet.style.display = "none";
-    activeBox = null;
-  }
+  function openSheet(box) { activeBox = box; sheet.style.display = "flex"; }
+  function closeSheet() { sheet.style.display = "none"; activeBox = null; }
 
   document.getElementById("mcCancelUnsendBtn").onclick = closeSheet;
   sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
@@ -3033,42 +3013,37 @@ function renderMediaTokens() {
   document.getElementById("mcUnsendBtn").onclick = async () => {
     if (!activeBox) return;
     const box = activeBox;
-    const msgId =
-      box.getAttribute("data-id") ||
-      box.getAttribute("data-msg-id") ||
-      box.getAttribute("data-message-id") ||
-      (box.id && box.id.startsWith("msg-") ? box.id.slice(4) : null);
+    const id = getMsgId(box);
+    const realId = box.getAttribute("data-id") || box.getAttribute("data-msg-id") || box.getAttribute("data-message-id");
+
+    if (id) {
+      deletedIds.add(id);
+      saveDeleted();
+    }
+    if (realId) {
+      deletedIds.add(String(realId));
+      saveDeleted();
+    }
 
     box.querySelectorAll("audio, video").forEach(m => {
       try { m.pause(); m.removeAttribute("src"); m.load(); } catch (e) {}
     });
 
-    if (msgId) {
-      const calls = [
-        fetch(`/api/messages/${encodeURIComponent(msgId)}`, { method: "DELETE" }),
-        fetch("/api/delete-message", {
+    if (realId) {
+      try {
+        await fetch("/api/unsend", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: msgId, messageId: msgId })
-        }),
-        fetch("/api/unsend", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: msgId, messageId: msgId })
-        })
-      ];
-      for (const pCall of calls) {
-        try {
-          const r = await pCall;
-          if (r && r.ok) break;
-        } catch (e) {}
-      }
+          body: JSON.stringify({ id: realId, messageId: realId })
+        });
+      } catch (e) {}
       if (window.socket && typeof window.socket.emit === "function") {
-        try { window.socket.emit("delete_message", { id: msgId }); } catch (e) {}
-        try { window.socket.emit("unsend_message", { id: msgId }); } catch (e) {}
+        try { window.socket.emit("delete_message", { id: realId }); } catch (e) {}
+        try { window.socket.emit("unsend_message", { id: realId }); } catch (e) {}
       }
     }
 
+    pruneDeletedFromDom();
     box.remove();
     closeSheet();
   };
@@ -3085,11 +3060,8 @@ function renderMediaTokens() {
 
   document.addEventListener("touchmove", (e) => {
     if (!timer || !e.touches || !e.touches.length) return;
-    const dx = Math.abs(e.touches[0].clientX - startX);
-    const dy = Math.abs(e.touches[0].clientY - startY);
-    if (dx > 12 || dy > 12) {
-      clearTimeout(timer);
-      timer = null;
+    if (Math.abs(e.touches[0].clientX - startX) > 12 || Math.abs(e.touches[0].clientY - startY) > 12) {
+      clearTimeout(timer); timer = null;
     }
   }, { passive: true, capture: true });
 
@@ -3104,12 +3076,15 @@ function renderMediaTokens() {
     openSheet(box);
   }, true);
 
+  let pruning = false;
   const obs = new MutationObserver(() => {
-    clearTimeout(window.__mcLpDeb);
-    window.__mcLpDeb = setTimeout(tagTargets, 200);
+    if (pruning) return;
+    pruning = true;
+    pruneDeletedFromDom();
+    setTimeout(() => { pruning = false; }, 50);
   });
   obs.observe(document.body, { childList: true, subtree: true });
-  setTimeout(tagTargets, 300);
+  setTimeout(pruneDeletedFromDom, 250);
 })();
 </script>
 /* END_MC_V35_UNSEND */

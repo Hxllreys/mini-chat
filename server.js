@@ -539,3 +539,29 @@ function shutdown() {
 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+
+app.post("/api/unsend", (req, res) => {
+  const id = String((req.body && (req.body.id || req.body.messageId)) || "").trim();
+  if (!id) return res.status(400).json({ ok: false });
+  if (Array.isArray(global.messages)) {
+    global.messages = global.messages.filter(m => String(m && (m.id || m.msgId || "")) !== id);
+  }
+  if (typeof io !== "undefined" && io && typeof io.emit === "function") {
+    io.emit("delete_message", { id });
+    io.emit("unsend_message", { id });
+  }
+  return res.json({ ok: true, id });
+});
+
+app.delete("/api/messages/:id", (req, res) => {
+  const id = String(req.params.id || "").trim();
+  if (!id) return res.status(400).json({ ok: false });
+  if (Array.isArray(global.messages)) {
+    global.messages = global.messages.filter(m => String(m && (m.id || m.msgId || "")) !== id);
+  }
+  if (typeof io !== "undefined" && io && typeof io.emit === "function") {
+    io.emit("delete_message", { id });
+  }
+  return res.json({ ok: true, id });
+});
