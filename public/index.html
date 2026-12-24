@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v33";
+  const LOCAL_VER = "v34";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2816,6 +2816,68 @@ function renderMediaTokens() {
   }
 
   const obs = new MutationObserver(upgradeAudioItems);
+  obs.observe(document.body, { childList: true, subtree: true });
+  setTimeout(upgradeAudioItems, 300);
+})();
+</script>
+
+
+<script>
+(function () {
+  if (window.__mcAudioCardV34) return;
+  window.__mcAudioCardV34 = true;
+
+  function isAudioUrl(u) {
+    if (!u) return false;
+    const low = u.toLowerCase();
+    return low.startsWith("data:audio/") ||
+           low.includes("mime=audio") ||
+           low.includes("audio/") ||
+           /\.(m4a|mp4|aac|ogg|opus|webm|wav)(\?|$)/.test(low);
+  }
+
+  function upgradeAudioItems() {
+    document.querySelectorAll("img, video, a, source").forEach(el => {
+      if (el.dataset && el.dataset.mcAudioDone) return;
+      const src = el.getAttribute("src") || el.getAttribute("href") || "";
+      if (!isAudioUrl(src)) return;
+      if (el.tagName === "VIDEO" && !el.error && el.readyState >= 2) return;
+
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.preload = "metadata";
+      audio.src = src;
+      audio.style.maxWidth = "240px";
+      audio.style.display = "block";
+      audio.dataset.mcAudioDone = "1";
+
+      const parent = el.parentElement;
+      if (parent && parent.classList && (parent.classList.contains("mc-media") || parent.tagName === "A")) {
+        parent.replaceWith(audio);
+      } else {
+        el.replaceWith(audio);
+      }
+    });
+
+    document.querySelectorAll("img").forEach(img => {
+      if (img.dataset.mcAudioDone) return;
+      if (img.complete && img.naturalWidth === 0) {
+        const box = img.closest("[data-id], .msg, .message, .bubble") || img.parentElement;
+        if (box && !box.dataset.mcAudioHint) {
+          box.dataset.mcAudioHint = "1";
+          const note = document.createElement("div");
+          note.style.cssText = "font-size:11px;opacity:.75;margin-top:4px;";
+          note.textContent = "Ses kaydi goruntu olarak islendi (sunucu mime kontrolu gerekli)";
+          box.appendChild(note);
+        }
+      }
+    });
+  }
+
+  const obs = new MutationObserver(() => {
+    clearTimeout(window.__mcAudDeb);
+    window.__mcAudDeb = setTimeout(upgradeAudioItems, 150);
+  });
   obs.observe(document.body, { childList: true, subtree: true });
   setTimeout(upgradeAudioItems, 300);
 })();
