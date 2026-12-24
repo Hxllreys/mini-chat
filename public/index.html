@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v27";
+  const LOCAL_VER = "v28";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2271,9 +2271,9 @@
     fBtn.id = "mcFileBtn";
     fBtn.className = "mc-mbtn";
     fBtn.title = "Fotograf veya Video Yukle";
-    fBtn.textContent = "📎";
+    fBtn.textContent = "📎"; const _cb = document.getElementById("mcCamBtn"); if (_cb) _cb.textContent = "📷";
     window.__mcOnNativeMedia = function(d) {
-      fBtn.textContent = "📎";
+      fBtn.textContent = "📎"; const _cb = document.getElementById("mcCamBtn"); if (_cb) _cb.textContent = "📷";
       if (!d || !d.ok) {
         if (d && d.error && d.error !== "cancel") alert("Yuklenemedi: " + d.error);
         return;
@@ -2307,7 +2307,40 @@
       voBtn.classList.toggle("active", viewOnceMode);
     };
 
+    
+    const camInput = document.createElement("input");
+    camInput.type = "file";
+    camInput.accept = "image/*";
+    camInput.setAttribute("capture", "environment");
+    camInput.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0;width:1px;height:1px;";
+    document.body.appendChild(camInput);
+    camInput.onchange = () => {
+      const f = camInput.files && camInput.files[0];
+      camInput.value = "";
+      if (!f) return;
+      const dt = new DataTransfer();
+      dt.items.add(f);
+      fileInput.files = dt.files;
+      fileInput.onchange();
+    };
+
+    const cBtn = document.createElement("button");
+    cBtn.type = "button";
+    cBtn.id = "mcCamBtn";
+    cBtn.className = "mc-mbtn";
+    cBtn.title = "Kameradan Fotograf Cek";
+    cBtn.textContent = "📷";
+    cBtn.onclick = () => {
+      if (window.MiniChatAndroid && typeof window.MiniChatAndroid.takePhoto === "function") {
+        cBtn.textContent = "⏳";
+        window.MiniChatAndroid.takePhoto(viewOnceMode ? 1 : 0);
+      } else {
+        camInput.click();
+      }
+    };
+
     wrap.appendChild(fBtn);
+    wrap.appendChild(cBtn);
     wrap.appendChild(voBtn);
     input.parentElement.insertBefore(wrap, input);
 
@@ -2329,7 +2362,7 @@
         })
         .then(r => r.json())
         .then(d => {
-          fBtn.textContent = "📎";
+          fBtn.textContent = "📎"; const _cb = document.getElementById("mcCamBtn"); if (_cb) _cb.textContent = "📷";
           if (!d || !d.ok) { alert("Yuklenemedi: " + (d && d.error || "Hata")); return; }
           const token = `[[MC_MEDIA|${d.id}|${d.kind}|${d.viewOnce ? 1 : 0}]]`;
           input.value = token;
@@ -2341,7 +2374,7 @@
           // Tek gonderimlik gonderildikten sonra modu sifirla
           if (viewOnceMode) { viewOnceMode = false; voBtn.classList.remove("active"); }
         })
-        .catch(() => { fBtn.textContent = "📎"; alert("Baglanti hatasi!"); });
+        .catch(() => { fBtn.textContent = "📎"; const _cb = document.getElementById("mcCamBtn"); if (_cb) _cb.textContent = "📷"; alert("Baglanti hatasi!"); });
       };
       reader.readAsDataURL(file);
     };
