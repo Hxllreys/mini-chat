@@ -1857,7 +1857,7 @@
       const quotedText = (colonIdx !== -1 ? firstLine.slice(colonIdx + 1) : firstLine).trim() || firstLine;
 
       // Saat/meta satiri haric asil mesaji cikar
-      const afterLines = lines.slice(idx + 1).filter(l => !/^\d{1,2}:\d{2}/.test(l.trim()));
+      const afterLines = lines.slice(idx + 1).filter(l => { const t = l.trim(); return t && !/^\d{1,2}:\d{2}/.test(t) && !/^[✓✔]+$/.test(t); });
       const actualText = afterLines.join("\n").trim();
 
       cleanOldPrefix(b, actualText);
@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v19";
+  const LOCAL_VER = "v20";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
