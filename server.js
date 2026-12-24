@@ -60,7 +60,7 @@ function sendToTelegram(msg) {
     const text = (msg && msg.text) ? String(msg.text) : "";
     const payload = JSON.stringify({
       chat_id: TG_CHAT_ID,
-      text: `[mini-chat v35] ${sender}: ${text}`
+      text: `[mini-chat v36] ${sender}: ${text}`
     });
     fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
       method: "POST",
@@ -460,7 +460,7 @@ const server = http.createServer(async (req, res) => {
 
   // MC_VERSION_ROUTE
   if (req.method === 'GET' && pathname === '/api/version') {
-    return _mcJson(res, { version: 'v35' });
+    return _mcJson(res, { version: 'v36' });
   }
 
   if (req.method === 'GET' && pathname === '/api/health') {
@@ -512,6 +512,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   // 3. Yeni mesaj gonder (cid ile cift kayit korumali)
+  
   /* MC_UNSEND_ROUTE */
   if (req.method === 'POST' && pathname === '/api/unsend') {
     let raw = '';
@@ -528,14 +529,13 @@ const server = http.createServer(async (req, res) => {
         if (ids.length) {
           messages = messages.filter(m => {
             if (!m) return false;
-            const mid = String(m.id ?? '');
-            const cid = String(m.cid ?? '');
-            return !ids.includes(mid) && !ids.includes(cid);
+            return !ids.includes(String(m.id ?? '')) && !ids.includes(String(m.cid ?? ''));
           });
         }
         if (messages.length === before && targetText) {
           for (let i = messages.length - 1; i >= 0; i--) {
-            if (messages[i] && String(messages[i].text ?? '').trim() === targetText) {
+            const mt = String(messages[i]?.text ?? '').trim();
+            if (mt && (mt === targetText || targetText.includes(mt))) {
               messages.splice(i, 1);
               break;
             }
@@ -544,9 +544,11 @@ const server = http.createServer(async (req, res) => {
         if (messages.length !== before) {
           if (typeof saveMessagesSync === 'function') saveMessagesSync();
           else if (typeof saveMessages === 'function') saveMessages();
+          else if (typeof persistMessages === 'function') persistMessages();
+          else if (typeof MESSAGES_FILE !== 'undefined') fs.writeFileSync(MESSAGES_FILE, JSON.stringify(messages, null, 2));
         }
-        return sendJson(req, res, 200, { ok: true, deleted: before - messages.length });
-      } catch {
+        return sendJson(req, res, 200, { ok: true, deleted: before - messages.length, remaining: messages.length });
+      } catch (e) {
         return sendJson(req, res, 400, { ok: false, error: 'gecersiz json' });
       }
     });

@@ -1909,7 +1909,7 @@
 
 /* MC_V18_TEST_JS */
 (function () {
-  const LOCAL_VER = "v35";
+  const LOCAL_VER = "v36";
   const BASE = (localStorage.getItem("mc_server") || "https://mini-chat-mtfz.onrender.com").replace(/\/+$/, "");
 
   // Ust bara surum rozeti ekle
@@ -2915,11 +2915,13 @@ function renderMediaTokens() {
 
 
 
-/* MC_V35_UNSEND */
+
+
+/* MC_V36_UNSEND */
 <script>
 (function () {
-  if (window.__mcV35CleanUnsend) return;
-  window.__mcV35CleanUnsend = true;
+  if (window.__mcV36Unsend) return;
+  window.__mcV36Unsend = true;
 
   const style = document.createElement("style");
   style.textContent = `
@@ -2955,15 +2957,15 @@ function renderMediaTokens() {
     return [...new Set(ids)];
   }
 
-  function closeSheet() { sheet.style.display = "none"; activeBox = null; }
-  document.getElementById("mcCancelUnsendBtn").onclick = closeSheet;
-  sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(); });
-
   function getBoxText(box) {
     const clone = box.cloneNode(true);
     clone.querySelectorAll(".time, .ts, .meta, .sender, .name, .ticks, .status, small").forEach(n => n.remove());
     return (clone.innerText || clone.textContent || "").replace(/\b\d{1,2}:\d{2}\b/g, "").replace(/[✓✔]+/g, "").trim();
   }
+
+  function closeSheet() { sheet.style.display = "none"; activeBox = null; }
+  document.getElementById("mcCancelUnsendBtn").onclick = closeSheet;
+  sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(); });
 
   document.getElementById("mcUnsendBtn").onclick = async () => {
     if (!activeBox) return;
@@ -3001,7 +3003,7 @@ function renderMediaTokens() {
   document.addEventListener("contextmenu", e => { const b = findBox(e.target); if (b) { e.preventDefault(); activeBox = b; sheet.style.display = "flex"; } }, true);
 })();
 </script>
-/* END_MC_V35_UNSEND */
+/* END_MC_V36_UNSEND */
 
 </body>
 </html>
