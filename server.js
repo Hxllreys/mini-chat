@@ -48,8 +48,6 @@ setTimeout(pruneOldMessages, 5000); // acilistan 5 sn sonra ilk kontrol
 
 // --- Bellek Ici Durum + Atomik JSON Kaydi ---
 let messages = [];
-
-
 let nextId = 1;
 const clientIdMap = new Map(); // cid -> message (tekrar gonderimde cift kaydi onler)
 
