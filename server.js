@@ -436,7 +436,7 @@ const server = http.createServer(async (req, res) => {
 
   // MC_VERSION_ROUTE
   if (req.method === 'GET' && pathname === '/api/version') {
-    return _mcJson(res, { version: 'v25' });
+    return _mcJson(res, { version: 'v26' });
   }
 
   if (req.method === 'GET' && pathname === '/api/health') {
@@ -446,7 +446,11 @@ const server = http.createServer(async (req, res) => {
 
   // 2. Sadece after_id'den sonraki yeni mesajlari getir (Delta Polling)
   if (req.method === 'GET' && (pathname === '/api/messages' || pathname === '/messages')) {
-    const afterId = parseInt(parsedUrl.searchParams.get('after_id') || '0', 10) || 0;
+    let afterId = parseInt(parsedUrl.searchParams.get('after_id') || '0', 10) || 0;
+    /* MC_V26_AFTERID_FIX */
+    const maxMsgId = messages.length ? (Number(messages[messages.length - 1].id) || 0) : 0;
+    if (afterId > maxMsgId) afterId = 0;
+    /* END_MC_V26_AFTERID_FIX */
     const limitParam = parseInt(parsedUrl.searchParams.get('limit') || '100', 10);
     const limit = Math.min(Math.max(limitParam || 100, 1), 300);
 
